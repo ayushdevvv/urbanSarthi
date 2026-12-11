@@ -30,6 +30,15 @@ class Settings(BaseSettings):
     gtfs_max_upload_mb: int = 30
     auto_refresh_forecasts: bool = True
     forecast_refresh_min_interval_seconds: int = 300
+    # Mobile Environmental Intelligence Network
+    iot_admin_key: str = ""
+    mobile_route_fresh_minutes: int = 90
+    mobile_route_radius_m: int = 300
+    mobile_route_max_samples: int = 20000
+    mobile_pm25_alert_threshold: float = 60.0
+    mobile_telemetry_max_backfill_days: int = 30
+    mobile_allow_uncalibrated_routing: bool = True
+    mobile_device_online_minutes: int = 3
 
     @property
     def cors_origin_list(self) -> list[str]:

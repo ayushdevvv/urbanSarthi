@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../../services/api/client.js';
+import usePlaceSuggestions from '../../hooks/usePlaceSuggestions.js';
 import './floating-agent.css';
 
 export default function FloatingAgentWidget({ mode = 'citizen' }) {
@@ -44,6 +45,7 @@ export default function FloatingAgentWidget({ mode = 'citizen' }) {
   // Incident Form State (Citizen)
   const [incidentType, setIncidentType] = useState('traffic_congestion');
   const [locationName, setLocationName] = useState('');
+  const locationSuggestions = usePlaceSuggestions(locationName, { enabled: !isAuthority });
   const [incidentDesc, setIncidentDesc] = useState('');
   const [incidentSeverity, setIncidentSeverity] = useState('medium');
   const [reportedRefId, setReportedRefId] = useState('');
@@ -373,11 +375,14 @@ export default function FloatingAgentWidget({ mode = 'citizen' }) {
                       <label>Location / Landmark</label>
                       <input
                         type="text"
+                        list="incident-location-suggestions"
                         placeholder="e.g. Connaught Place Outer Circle, Moti Bagh"
                         value={locationName}
                         onChange={(e) => setLocationName(e.target.value)}
+                        autoComplete="off"
                         required
                       />
+                      <datalist id="incident-location-suggestions">{locationSuggestions.map((place) => <option key={place.place_id || place.label} value={place.label} />)}</datalist>
                     </div>
 
                     <div className="widget-form-group">

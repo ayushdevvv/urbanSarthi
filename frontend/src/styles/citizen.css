@@ -164,3 +164,28 @@
 /* The dedicated AQI forecast page owns the hourly outlook; the current AQI page keeps a full-width location map. */
 .air-quality-lower-grid.air-quality-map-only{grid-template-columns:minmax(0,1fr)}
 .air-quality-map-only .air-map-card .leaflet-map{height:340px}
+
+/* Mobile environmental intelligence in the citizen route planner */
+.journey-profile-select{margin-top:12px}
+.mobile-route-policy{display:flex;align-items:flex-start;gap:6px;margin-top:8px;padding:9px 10px;border:1px solid #f0d9c5;border-radius:8px;background:#fff8f1;color:#936545;font-size:9px;line-height:1.5}
+.mobile-route-policy svg{flex:none;margin-top:1px}
+.route-mobile-exposure{display:grid;gap:8px;padding:12px 13px;border:1px solid #e2eadc;border-radius:11px;background:#f8faf5}
+.route-mobile-exposure.measured{border-color:#d7e6cd;background:linear-gradient(115deg,#f3f8ed,#fbfcf8)}
+.route-mobile-exposure.uncovered{border-color:#e7e9e3;background:#f8f9f7}
+.route-mobile-exposure-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.route-mobile-exposure-head>span{display:flex;align-items:center;gap:6px;color:#708567;font-size:8px;font-weight:900;letter-spacing:.65px}
+.route-mobile-exposure-head>b{font:800 14px Manrope,sans-serif;color:#31543d;text-align:right}
+.route-mobile-exposure.uncovered .route-mobile-exposure-head>b{font:700 10px 'DM Sans',sans-serif;color:#7c8579}
+.route-mobile-exposure-stats{display:flex;gap:8px;flex-wrap:wrap}
+.route-mobile-exposure-stats span{padding:4px 7px;border-radius:6px;background:#eaf2e2;color:#607b53;font-size:8px;font-weight:750}
+.route-mobile-exposure small{font-size:8px;line-height:1.5;color:#7b8878}
+.mobile-route-intelligence-note{display:flex;gap:8px;align-items:flex-start;padding:10px 12px;margin-bottom:10px;border:1px solid #dce8d5;border-radius:9px;background:#f5f8f0;color:#637a58;font-size:9px;line-height:1.5}
+.mobile-route-intelligence-note svg{flex:none;margin-top:1px}
+.dark .mobile-route-policy{background:#382e23;border-color:#6d533c;color:#e4c09b}
+.dark .route-mobile-exposure,.dark .route-mobile-exposure.uncovered{background:#23352b;border-color:#3b5140}
+.dark .route-mobile-exposure.measured{background:#273d2d;border-color:#4a6948}
+.dark .route-mobile-exposure-head>b{color:#d4e7c9}
+.dark .route-mobile-exposure-stats span{background:#334b36;color:#c4daa9}
+.dark .route-mobile-exposure small{color:#a7b6a3}
+.dark .mobile-route-intelligence-note{background:#26392d;border-color:#425a42;color:#c3d4b7}
+@media(max-width:600px){.route-mobile-exposure-head{align-items:flex-start;flex-direction:column}.route-mobile-exposure-head>b{text-align:left}}

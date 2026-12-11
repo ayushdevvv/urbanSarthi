@@ -3,6 +3,7 @@ import { Activity, AlertTriangle, CheckCircle2, Clock3, LocateFixed, MapPin, Ref
 import PageIntro from '../../components/shared/PageIntro.jsx';
 import CityMap from '../../components/maps/CityMap.jsx';
 import { api } from '../../services/api/client.js';
+import usePlaceSuggestions from '../../hooks/usePlaceSuggestions.js';
 import './location-aqi.css';
 
 const fmt = (n, digits = 1) => n == null || !Number.isFinite(Number(n)) ? '—' : Number(n).toFixed(digits);
@@ -54,6 +55,7 @@ async function fetchOpenMeteoDirect(latitude, longitude) {
 export default function AqiVisionPage() {
   const [location, setLocation] = useState(null);
   const [query, setQuery] = useState('Lucknow, Uttar Pradesh');
+  const placeSuggestions = usePlaceSuggestions(query);
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -123,7 +125,7 @@ export default function AqiVisionPage() {
   return <div className="location-aqi-page">
     <PageIntro eyebrow="AQI FORECAST" title="Predict AQI" description="Search a location or use your current position to view its AQI index and hourly outlook." action={<button className="utility" type="button" onClick={() => location && loadForecast(location.latitude, location.longitude, location.label)} disabled={!location || loading}><RefreshCw size={14}/>{loading ? 'Updating…' : 'Refresh forecast'}</button>} />
     <section className="panel aqi-location-hero aqi-search-hero">
-      <form className="aqi-place-search" onSubmit={searchLocation}><label htmlFor="aqi-place-query"><span className="eyebrow">ENTER A LOCATION</span><input id="aqi-place-query" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="City, neighbourhood, or address" autoComplete="off" /></label><button className="primary" type="submit" disabled={loading}><Search size={15}/>{loading ? 'Checking…' : 'Predict AQI'}</button></form>
+      <form className="aqi-place-search" onSubmit={searchLocation}><label htmlFor="aqi-place-query"><span className="eyebrow">ENTER A LOCATION</span><input id="aqi-place-query" list="aqi-vision-location-suggestions" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="City, neighbourhood, or address" autoComplete="off" /><datalist id="aqi-vision-location-suggestions">{placeSuggestions.map((place) => <option key={place.place_id || place.label} value={place.label}/>)}</datalist></label><button className="primary" type="submit" disabled={loading}><Search size={15}/>{loading ? 'Checking…' : 'Predict AQI'}</button></form>
       <div className="aqi-location-copy"><span className="aqi-location-icon"><LocateFixed size={20}/></span><div><span className="eyebrow">SELECTED LOCATION</span><h2>{location?.label || 'Choose an area'}</h2><p>{location ? `${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}` : 'Enter a location above or use your browser location.'}</p></div></div>
       <button className="secondary aqi-location-button" type="button" onClick={useCurrentLocation} disabled={locating || loading}><LocateFixed size={16}/>{locating ? 'Finding your location…' : 'Use my location'}</button>
     </section>

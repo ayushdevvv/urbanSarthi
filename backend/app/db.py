@@ -9,16 +9,24 @@ class Base(DeclarativeBase):
     pass
 
 
-_connect_args = {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
+_database_url = settings.database_url
+# Render supplies postgres:// URLs. Pin the installed psycopg v3 driver explicitly
+# so a fresh deployment does not depend on psycopg2 being present.
+if _database_url.startswith("postgres://"):
+    _database_url = _database_url.replace("postgres://", "postgresql+psycopg://", 1)
+elif _database_url.startswith("postgresql://"):
+    _database_url = _database_url.replace("postgresql://", "postgresql+psycopg://", 1)
+
+_connect_args = {"check_same_thread": False} if _database_url.startswith("sqlite") else {}
 engine = create_engine(
-    settings.database_url,
+    _database_url,
     pool_pre_ping=True,
     connect_args=_connect_args,
 )
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
 
-if settings.database_url.startswith("sqlite"):
+if _database_url.startswith("sqlite"):
     @event.listens_for(Engine, "connect")
     def _set_sqlite_pragma(dbapi_connection, connection_record):
         cursor = dbapi_connection.cursor()

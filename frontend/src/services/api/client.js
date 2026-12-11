@@ -42,7 +42,7 @@ export async function request(path, options = {}) {
   const publishStatus = (detail) => publishDataStatus(detail, statusContext);
   const headers = new Headers(options.headers || {});
   const method = String(options.method || 'GET').toUpperCase();
-  const privatePath = /^\/(?:auth(?:\/|\?|$)|trips(?:\/|\?|$)|users(?:\/|\?|$)|profile(?:\/|\?|$)|analytics\/my-mobility(?:\/|\?|$)|agent(?:\/|\?|$)|routing\/(?:geocode|reverse-geocode)(?:\/|\?|$))/i.test(path);
+  const privatePath = /^\/(?:auth(?:\/|\?|$)|trips(?:\/|\?|$)|users(?:\/|\?|$)|profile(?:\/|\?|$)|analytics\/my-mobility(?:\/|\?|$)|agent(?:\/|\?|$)|routing\/(?:geocode|reverse-geocode|suggest)(?:\/|\?|$))/i.test(path);
   const cacheEligible = (method === 'GET' && !privatePath) || (options.cacheResponse === true && typeof options.body === 'string');
   const cacheKey = method === 'GET' ? path : requestCacheKey(path, options.body);
   // A new live request clears any stale page-level warning while it is in flight.

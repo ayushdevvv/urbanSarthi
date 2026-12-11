@@ -1,7 +1,7 @@
 from datetime import timedelta
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import math
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 import httpx
@@ -12,7 +12,7 @@ from app.models import Junction, TrafficObservation, CityCluster
 from app.schemas import JunctionCreateIn, JunctionOut, TrafficObservationIn, TrafficObservationOut
 from app.services.common import audit, utc_now
 from app.services.predictions import maybe_refresh_forecasts
-from app.services.traffic_simulation import get_simulation_snapshot, get_simulation_scenario
+from app.services.traffic_simulation import get_simulation_snapshot, get_simulation_scenario, apply_signal_plan_to_scenario
 
 router = APIRouter(prefix="/traffic", tags=["Traffic intelligence"])
 
@@ -294,6 +294,24 @@ def traffic_simulation():
 def traffic_simulation_scenario(minutes: int = Query(default=60, ge=15, le=60), step_minutes: int = Query(default=5, ge=1, le=15), scenario: str = Query(default="baseline", pattern="^(baseline|demand_surge|signal_priority)$")):
     """Return a multi-step forecast timeline for interactive 60-minute playback."""
     return get_simulation_scenario(minutes=minutes, step_minutes=step_minutes, scenario=scenario)
+
+
+@router.post("/simulation/plan-scenario")
+def traffic_simulation_plan_scenario(payload: dict = Body(...)):
+    """Apply a selected Digital Twin signal plan to the traffic what-if timeline."""
+    minutes = max(15, min(60, int(payload.get("minutes", 60))))
+    step_minutes = max(1, min(15, int(payload.get("step_minutes", 5))))
+    scenario = payload.get("scenario", "baseline")
+    if scenario not in {"baseline", "demand_surge", "signal_priority"}:
+        raise HTTPException(status_code=422, detail="Unsupported traffic scenario.")
+    signal_plan = payload.get("signal_plan")
+    if not isinstance(signal_plan, dict):
+        raise HTTPException(status_code=422, detail="A signal_plan object is required.")
+    try:
+        base = get_simulation_scenario(minutes=minutes, step_minutes=step_minutes, scenario=scenario)
+        return apply_signal_plan_to_scenario(base, signal_plan)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.get("/junctions", response_model=list[JunctionOut])

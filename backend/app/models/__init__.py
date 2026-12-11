@@ -382,3 +382,111 @@ class AuditLog(Base):
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
     ip_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
     details: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+
+
+# Mobile Environmental Intelligence Network (bus-mounted sensor nodes).
+class MobileDevice(TimestampMixin, Base):
+    __tablename__ = "mobile_devices"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    device_id: Mapped[str] = mapped_column(String(80), unique=True, index=True, nullable=False)
+    vehicle_id: Mapped[str] = mapped_column(String(80), index=True, nullable=False)
+    vehicle_type: Mapped[str] = mapped_column(String(40), default="bus", nullable=False, index=True)
+    display_name: Mapped[str] = mapped_column(String(160), default="Mobile air node", nullable=False)
+    sensor_model: Mapped[str] = mapped_column(String(80), default="PMS5003", nullable=False)
+    firmware_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    key_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)
+    calibration_status: Mapped[str] = mapped_column(String(30), default="uncalibrated", nullable=False)
+    pm25_slope: Mapped[float] = mapped_column(Float, default=1.0, nullable=False)
+    pm25_offset: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    pm10_slope: Mapped[float] = mapped_column(Float, default=1.0, nullable=False)
+    pm10_offset: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    sampling_interval_seconds: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    last_telemetry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    last_longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    last_pm25: Mapped[float | None] = mapped_column(Float, nullable=True)
+    last_pm10: Mapped[float | None] = mapped_column(Float, nullable=True)
+    battery_voltage: Mapped[float | None] = mapped_column(Float, nullable=True)
+    signal_rssi: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    metadata_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+
+
+class MobileTelemetry(Base):
+    __tablename__ = "mobile_telemetry"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    device_pk: Mapped[int] = mapped_column(ForeignKey("mobile_devices.id", ondelete="CASCADE"), nullable=False, index=True)
+    device_id: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    vehicle_id: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    sequence_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
+    latitude: Mapped[float] = mapped_column(Float, nullable=False)
+    longitude: Mapped[float] = mapped_column(Float, nullable=False)
+    pm25_raw: Mapped[float] = mapped_column(Float, nullable=False)
+    pm10_raw: Mapped[float] = mapped_column(Float, nullable=False)
+    pm25_corrected: Mapped[float] = mapped_column(Float, nullable=False)
+    pm10_corrected: Mapped[float] = mapped_column(Float, nullable=False)
+    temperature_c: Mapped[float | None] = mapped_column(Float, nullable=True)
+    humidity_percent: Mapped[float | None] = mapped_column(Float, nullable=True)
+    speed_kmph: Mapped[float | None] = mapped_column(Float, nullable=True)
+    battery_voltage: Mapped[float | None] = mapped_column(Float, nullable=True)
+    signal_rssi: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    quality_score: Mapped[int] = mapped_column(Integer, default=100, nullable=False, index=True)
+    quality_flags: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    calibration_status: Mapped[str] = mapped_column(String(30), default="uncalibrated", nullable=False)
+    cell_id: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    __table_args__ = (
+        UniqueConstraint("device_pk", "sequence_number", name="uq_mobile_telemetry_device_sequence"),
+        Index("ix_mobile_telemetry_cell_time", "cell_id", "observed_at"),
+        Index("ix_mobile_telemetry_bbox_time", "observed_at", "latitude", "longitude"),
+    )
+
+
+class MobileGridAggregate(Base):
+    __tablename__ = "mobile_grid_aggregates"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    cell_id: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    pm25_mean: Mapped[float] = mapped_column(Float, nullable=False)
+    pm10_mean: Mapped[float] = mapped_column(Float, nullable=False)
+    pm25_peak: Mapped[float] = mapped_column(Float, nullable=False)
+    sample_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    calibrated_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    device_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    latest_observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    __table_args__ = (UniqueConstraint("cell_id", "window_start", name="uq_mobile_grid_cell_window"), Index("ix_mobile_grid_window_cell", "window_start", "cell_id"))
+
+
+class SensitiveAsset(TimestampMixin, Base):
+    __tablename__ = "sensitive_assets"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    public_id: Mapped[str] = mapped_column(String(36), unique=True, index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(180), nullable=False)
+    asset_type: Mapped[str] = mapped_column(String(40), nullable=False, index=True)  # school/hospital/eldercare/transit_hub
+    latitude: Mapped[float] = mapped_column(Float, nullable=False)
+    longitude: Mapped[float] = mapped_column(Float, nullable=False)
+    radius_m: Mapped[int] = mapped_column(Integer, default=300, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)
+    metadata_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    __table_args__ = (Index("ix_sensitive_assets_location", "latitude", "longitude"),)
+
+
+class MobileIntervention(TimestampMixin, Base):
+    __tablename__ = "mobile_interventions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    public_id: Mapped[str] = mapped_column(String(36), unique=True, index=True, nullable=False)
+    fingerprint: Mapped[str] = mapped_column(String(120), unique=True, index=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    category: Mapped[str] = mapped_column(String(50), default="air_quality", nullable=False, index=True)
+    severity: Mapped[str] = mapped_column(String(24), default="medium", nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(24), default="open", nullable=False, index=True)
+    cell_id: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    latitude: Mapped[float] = mapped_column(Float, nullable=False)
+    longitude: Mapped[float] = mapped_column(Float, nullable=False)
+    summary: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    evidence: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    recommended_actions: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    last_detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    __table_args__ = (Index("ix_mobile_interventions_status_severity", "status", "severity"),)

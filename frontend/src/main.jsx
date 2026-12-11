@@ -12,6 +12,7 @@ import './styles/polish.css';
 import './styles/app-shell-refinement.css';
 import './styles/workspace-polish.css';
 import './styles/responsive-product.css';
+import './styles/ref-shape.css';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

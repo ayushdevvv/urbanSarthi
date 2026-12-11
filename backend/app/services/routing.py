@@ -482,10 +482,12 @@ def _normalised_score(value: float, low: float, high: float) -> float:
     return max(0.0, min(1.0, (value - low) / (high - low)))
 
 
-def _sort_route_options(routes: list[dict], preference: str) -> list[dict]:
+def _sort_route_options(routes: list[dict], preference: str, journey_profile: str = "general") -> list[dict]:
     """Order routes deterministically using only metrics actually available."""
     if not routes:
         return []
+    if journey_profile == "ambulance":
+        preference = "fastest"
 
     def number(route: dict, key: str, missing: float = math.inf) -> float:
         try:
@@ -543,9 +545,16 @@ def _sort_route_options(routes: list[dict], preference: str) -> list[dict]:
         co2_score = _normalised_score(co2_value, min_co2, max_co2)
         pollution_value = number(route, "pollution_score")
         if has_pollution:
-            # Missing station coverage is neutral, not an artificially clean score.
+            # Missing coverage is neutral for a balanced journey, never treated as clean.
             pollution_score = _normalised_score(pollution_value, min_pollution, max_pollution) if math.isfinite(pollution_value) else 0.5
-            total = 0.40 * time_score + 0.35 * pollution_score + 0.25 * co2_score
+            weights = {
+                "school_bus": (0.25, 0.60, 0.15),
+                "pedestrian": (0.18, 0.72, 0.10),
+                "delivery_fleet": (0.55, 0.20, 0.25),
+                "general": (0.40, 0.35, 0.25),
+            }
+            time_weight, pollution_weight, co2_weight = weights.get(journey_profile, weights["general"])
+            total = time_weight * time_score + pollution_weight * pollution_score + co2_weight * co2_score
         else:
             total = 0.70 * time_score + 0.30 * co2_score
         return (total, number(route, "duration_seconds"), co2_value, number(route, "distance_meters"))
@@ -561,10 +570,15 @@ def build_routes(db: Session, request, user_id: int | None = None) -> dict:
     latest_aqi_at = db.scalar(select(AqiObservation.observed_at).where(AqiObservation.observed_at >= aqi_cutoff).order_by(AqiObservation.observed_at.desc()).limit(1))
     routes: list[dict] = []
     global_warnings: list[str] = []
+    # Emergency journeys are time-critical. Pollution is shown as context, never
+    # allowed to outrank the fastest mapped route for an ambulance.
+    route_preference = "fastest" if getattr(request, "journey_profile", "general") == "ambulance" else request.preference
+    if getattr(request, "journey_profile", "general") == "ambulance" and request.preference != "fastest":
+        global_warnings.append("Ambulance profile overrides the selected preference: fastest mapped route is prioritized; air quality remains secondary information.")
     for mode in ("driving", "walking", "cycling"):
         if mode not in request.modes:
             continue
-        external = _network_routes(mode, origin, dest, request.preference)
+        external = _network_routes(mode, origin, dest, route_preference)
         if external:
             routes.extend(external)
             if len(external) < 3:
@@ -606,24 +620,46 @@ def build_routes(db: Session, request, user_id: int | None = None) -> dict:
         else:
             route["warnings"] = list(route.get("warnings", [])) + ["Recent location-relevant AQI is unavailable; pollution score omitted."]
 
-    routes = _sort_route_options(routes, request.preference)
+    # Use mobile observations where a recent bus-mounted sensor has actually
+    # sampled the candidate corridor. If only some paths are covered, do not
+    # silently rank uncovered paths as clean by mixing unlike pollution sources.
+    mobile_intelligence = {"available": False, "reason": "No recent mobile sensor coverage on these candidate routes."}
+    try:
+        from app.services.mobile_exposure import enrich_routes_with_mobile_exposure
+        mobile_intelligence = enrich_routes_with_mobile_exposure(db, routes)
+    except Exception:
+        # The core route planner remains available if the optional mobile overlay
+        # encounters a database/data issue; the response will expose the gap.
+        global_warnings.append("Mobile pollution exposure could not be calculated for this request; existing route metrics were retained.")
+    if mobile_intelligence.get("available"):
+        for route in routes:
+            # A provider's preference-tagged seed path is a routing heuristic,
+            # not a measured clean-air result. Once mobile measurements exist,
+            # let actual corridor PM2.5 and journey exposure determine ranking.
+            route.pop("preference_match", None)
+            mobile_air = (route.get("itinerary") or {}).get("mobile_air_quality_exposure") or {}
+            if not mobile_air.get("available"):
+                route["pollution_score"] = None
+                route.setdefault("warnings", []).append("No comparable recent mobile PM2.5 data covers this route; it is not ranked as clean or polluted.")
+        global_warnings.append("Mobile PM2.5 exposure is available for some candidate roads. Unmonitored sections are not assumed to have clean air.")
+    routes = _sort_route_options(routes, route_preference, getattr(request, "journey_profile", "general"))
     # Labels are applied AFTER sorting, so they always describe the selected
     # preference order rather than the order returned by an external provider.
     for index, route in enumerate(routes):
         if route.get("data_quality") != "road-network-route":
             route["label"] = route.get("label") or "Distance/time estimate"
         elif index == 0:
-            if request.preference == "fastest":
+            if route_preference == "fastest":
                 route["label"] = "Fastest route"
-            elif request.preference == "shortest":
+            elif route_preference == "shortest":
                 route["label"] = "Shortest route"
-            elif request.preference == "cleanest":
+            elif route_preference == "cleanest":
                 route["label"] = "Lowest-impact route" if route.get("pollution_score") is not None else "Lowest CO₂ route"
             else:
                 route["label"] = "Recommended balance"
         else:
             route["label"] = f"Alternative route {index + 1}"
-        route["preference_rank"] = f"{request.preference}-#{index + 1}"
+        route["preference_rank"] = f"{route_preference}-#{index + 1}"
     for mode in ("driving", "walking", "cycling"):
         mapped_routes = [route for route in routes if route.get("mode") == mode and route.get("data_quality") == "road-network-route"]
         for index, route in enumerate(mapped_routes):
@@ -647,12 +683,27 @@ def build_routes(db: Session, request, user_id: int | None = None) -> dict:
             origin_label=request.origin_label, destination_label=request.destination_label,
             origin_latitude=request.origin_latitude, origin_longitude=request.origin_longitude,
             destination_latitude=request.destination_latitude, destination_longitude=request.destination_longitude,
-            preference=request.preference, status="planned",
+            preference=route_preference, status="planned",
         )
         db.add(trip)
         db.flush()
         for option in routes:
-            db.add(RouteOption(trip_id=trip.id, **option))
+            # Provider/response-only keys (string route IDs, route_number,
+            # preference_match) are not database columns. Persist the stable
+            # RouteOption contract explicitly so a user's default demo identity
+            # cannot make route planning fail at commit time.
+            db.add(RouteOption(
+                trip_id=trip.id,
+                label=option["label"], mode=option["mode"],
+                preference_rank=option.get("preference_rank"),
+                duration_seconds=option["duration_seconds"], distance_meters=option["distance_meters"],
+                traffic_delay_seconds=option.get("traffic_delay_seconds", 0),
+                pollution_score=option.get("pollution_score"), estimated_aqi=option.get("estimated_aqi"),
+                estimated_co2_grams=option.get("estimated_co2_grams"), transfers=option.get("transfers", 0),
+                provider=option.get("provider", "unknown"), data_quality=option.get("data_quality", "estimated"),
+                geometry=option.get("geometry") or {}, itinerary=option.get("itinerary") or {},
+                warnings=option.get("warnings") or [],
+            ))
         db.commit()
         db.refresh(trip)
         stored = list(db.scalars(select(RouteOption).where(RouteOption.trip_id == trip.id).order_by(RouteOption.id)))
@@ -673,11 +724,18 @@ def build_routes(db: Session, request, user_id: int | None = None) -> dict:
     return {
         "trip_id": trip.id if trip else None, "public_trip_id": trip.public_id if trip else None,
         "preference": request.preference, "routes": routes,
+        "journey_profile": getattr(request, "journey_profile", "general"),
+        "decision_intelligence": {
+            "ranking_preference": route_preference,
+            "profile_policy": "ambulance_time_critical" if getattr(request, "journey_profile", "general") == "ambulance" else "profile_weighted_balanced" if getattr(request, "journey_profile", "general") != "general" else "standard_preference",
+            "mobile_measurements_used": bool(mobile_intelligence.get("available")),
+        },
         "data_freshness": {
             "traffic_last_observed_at": latest_traffic_at.isoformat() if latest_traffic_at else None,
             "aqi_last_observed_at": latest_aqi_at.isoformat() if latest_aqi_at else None,
             "routing_provider": "OSRM + Valhalla / OpenStreetMap road network" if any(mode in request.modes for mode in ("driving", "walking", "cycling")) else "GTFS transit feed",
             "aqi_max_age_minutes": 180,
+            "mobile_air_quality": mobile_intelligence,
         },
         "warnings": global_warnings,
     }

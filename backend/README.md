@@ -2,7 +2,7 @@
 
 FastAPI + SQLAlchemy 2.x + Alembic + PostgreSQL backend for the Navkalp UrbanSaarthi smart-mobility prototype.
 
-The API maps to the project proposal: route planning by travel time and pollution, real-time traffic observations, AQI, bus/metro timetable and arrival information, trip history, smart-ticket request workflow, 60-minute junction forecasting, signal-plan recommendations, what-if simulation, city command-centre operations, alerts and multi-source data ingestion.
+The API maps to the project proposal: route planning by travel time and pollution, real-time traffic observations, AQI, bus/metro timetable and arrival information, trip history, smart-ticket request workflow, 60-minute junction forecasting, signal-plan recommendations, what-if simulation, city command-centre operations, alerts and multi-source data ingestion. This backend release also adds the Mobile Environmental Intelligence Network: authenticated ESP32 telemetry, offline batch sync, pollution-grid intelligence, route exposure scoring, sensitive-location screening and municipal hotspot interventions.
 
 > **Important reality boundary:** the backend does not pretend to be connected to city CCTV, CPCB, GTFS real-time, a municipal ATCS controller or a running SUMO network until the relevant feed, credentials, mapping and validation are provided. Missing data is surfaced as missing; fallback estimates are labelled. Physical traffic signal writes and ticket payments are disabled.
 
@@ -105,6 +105,7 @@ Every REST route below is under `/api/v1`.
 | Traffic | `GET /traffic/overview`, `GET /traffic/junctions`, `GET /traffic/junctions/{id}`, `GET /traffic/junctions/{id}/observations`, `POST /traffic/observations` | Junction status, vehicle count, queue, speeds, waits, density and lane demand |
 | Edge vision | `POST /ingestion/vision-events` | Accept compact JSON detections from an external CCTV/YOLO edge worker; does not upload/store video |
 | AQI | `GET /aqi/observations`, `GET /aqi/nearby`, `POST /aqi/observations` | Geospatial station readings, PM2.5/PM10/NO2/O3/CO/AQI, source timestamp and freshness |
+| Mobile environmental intelligence | `/mobile-intelligence/devices/*`, `/telemetry/batch`, `/overview`, `/vehicles`, `/heatmap`, `/hotspots`, `/coverage`, `/assets/*`, `/interventions/*` | Device-authenticated ESP32 telemetry, offline sync, fleet status, local PM concentration, coverage priorities, school/hospital screening and authority review tasks |
 | Public transit | `GET /transit/routes`, `GET /transit/stops`, `GET /transit/stops/{external_id}/arrivals`, `GET /transit/plan`, `POST /transit/gtfs/import`, `POST /transit/realtime-arrivals`, `GET/POST /transit/alerts` | GTFS routes/stops/calendar, direct and one-transfer journeys, frequency-based arrivals, pushed live arrivals and disruptions |
 | Forecasting | `GET /predictions/model-status`, `POST /predictions/refresh`, `GET /predictions/junctions/{id}` | NOW, +15, +30, +45 and +60 minute queue/congestion/wait/volume forecasts |
 | Signal plans | `POST /signals/recommendations/{junction_id}`, `POST /signals/plans`, `GET /signals/plans`, `POST /signals/plans/{id}/approve`, `/reject`, `/simulate`, `/dispatch-preview` | Demand-weighted green splits with human review and auditable preview |
@@ -117,6 +118,30 @@ Every REST route below is under `/api/v1`.
 | Integrations | `GET /integrations/status`, `POST /integrations/openaq/sync` | Provider configuration state and OpenAQ v3 station sync |
 
 `/docs` provides the exact request/response models, query parameters and status codes for the frontend integration.
+
+## 6. Mobile Environmental Intelligence Network
+
+The IoT layer is additive to the existing API. The ESP32 prototype samples every five seconds, persists records locally, and uploads batches over Wi-Fi when connected. The API authenticates each node with a unique device key and stores both raw and corrected PM2.5/PM10 concentrations. The five-second readings are **not** labelled as official CPCB AQI; route scores are indicative PM2.5 exposure comparisons with explicit coverage and calibration confidence.
+
+Key endpoints:
+
+- `POST /api/v1/mobile-intelligence/devices/provision` — register one node with `X-IoT-Admin-Key`; returns a one-time device key.
+- `POST /api/v1/mobile-intelligence/telemetry/batch` — upload up to 200 readings with `X-Device-ID` and `X-Device-Key`; sequence IDs make retries idempotent.
+- `GET /api/v1/mobile-intelligence/heatmap` and `/hotspots` — 15-minute grid summaries and local spikes.
+- `GET /api/v1/mobile-intelligence/coverage` — identifies unobserved cells and prioritizes those near schools/hospitals, with a nearest-online-node suggestion.
+- `POST /api/v1/mobile-intelligence/assets` and `GET /assets/impact` — monitor exposure around schools, hospitals and other sensitive locations.
+- `POST /api/v1/mobile-intelligence/interventions/evaluate` — create/update authority review tasks for persistent hotspots or elevated spikes.
+- `POST /api/v1/routing/plan` now accepts `journey_profile`: `school_bus`, `ambulance`, `pedestrian`, `delivery_fleet` or `general`. A school-bus clean-air request ranks measured mobile PM2.5 when coverage exists; an ambulance profile overrides pollution weighting and prioritizes the fastest route.
+
+See [`docs/MOBILE_ENVIRONMENTAL_INTELLIGENCE.md`](docs/MOBILE_ENVIRONMENTAL_INTELLIGENCE.md) for sample payloads, route scoring semantics, endpoint details and calibration caveats. The prototype firmware is in [`examples/esp32`](examples/esp32/). The AWS deployment files and Lightsail runbook are in [`docs/AWS_LIGHTSAIL_DEPLOYMENT.md`](docs/AWS_LIGHTSAIL_DEPLOYMENT.md).
+
+## 7. Research and field-validation requirements
+
+The mobile architecture follows documented mobile-monitoring precedents such as Breathe London's high-frequency vehicle monitoring and the 2026 Valladolid bus-mounted PM2.5 study. Before public deployment, co-locate the low-cost sensor with a reference instrument, validate humidity response, confirm airflow and mount it away from the bus exhaust. Never present an uncalibrated five-second PM2.5 value as official CPCB AQI. See [`docs/RESEARCH_NOTES.md`](docs/RESEARCH_NOTES.md).
+
+## 8. AWS Lightsail deployment
+
+The backend-only Lightsail Compose stack runs FastAPI behind Caddy HTTPS and connects to PostgreSQL. The Vercel frontend remains separate. Follow [`docs/AWS_LIGHTSAIL_DEPLOYMENT.md`](docs/AWS_LIGHTSAIL_DEPLOYMENT.md); do not open ports 8000 or 5432 to the internet. HTTPS batch ingestion is the finale path. AWS IoT Core MQTT/X.509 is documented as a later scale-up step, not a requirement for the first device test.
 
 ## 6. Provider setup
 

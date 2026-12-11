@@ -11,6 +11,7 @@ import { readApiSnapshot, saveLocalRecord, readLocalRecord } from '../../service
 import './traffic-simulation.css';
 
 const SCENARIO_KEY = 'urbansarthi.activeTrafficScenario';
+const SIGNAL_PLAN_KEY = 'urbansarthi.activeSignalPlan';
 const DEFAULT_POINT = { latitude: '28.6139', longitude: '77.2090', label: 'New Delhi' };
 const EMPTY_POINT = { latitude: '', longitude: '', label: 'Your location' };
 const SCENARIOS = {
@@ -21,6 +22,7 @@ const SCENARIOS = {
 const fmt = (value, suffix = '') => value === null || value === undefined || !Number.isFinite(Number(value)) ? '—' : `${Math.round(Number(value) * 10) / 10}${suffix}`;
 const int = (value) => Number(value || 0).toLocaleString('en-IN');
 const savedScenario = () => { try { const value = localStorage.getItem(SCENARIO_KEY); return SCENARIOS[value] ? value : 'baseline'; } catch { return 'baseline'; } };
+const savedSignalPlan = () => { try { const value = JSON.parse(localStorage.getItem(SIGNAL_PLAN_KEY) || 'null'); return value && Array.isArray(value.phases) && value.phases.length >= 2 ? value : null; } catch { return null; } };
 
 function pickPlace(response, query) {
   const results = response?.results || [];
@@ -112,6 +114,7 @@ export default function TrafficInfoPage({ adminMode = false }) {
   const [provider, setProvider] = useState(null);
   const [scenario, setScenario] = useState(savedScenario);
   const [scenarioData, setScenarioData] = useState(null);
+  const [activeSignalPlan, setActiveSignalPlan] = useState(savedSignalPlan);
   const [actionLoading, setActionLoading] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [frameIndex, setFrameIndex] = useState(0);
@@ -146,15 +149,24 @@ export default function TrafficInfoPage({ adminMode = false }) {
   }, [adminMode]);
 
   useEffect(() => {
-    if (adminMode) return undefined;
-    const sync = (event) => setScenario(event?.detail?.scenario || savedScenario());
-    window.addEventListener('storage', sync);
-    window.addEventListener('urbansarthi:traffic-scenario', sync);
-    return () => {
-      window.removeEventListener('storage', sync);
-      window.removeEventListener('urbansarthi:traffic-scenario', sync);
+    const syncScenario = (event) => setScenario(event?.detail?.scenario || savedScenario());
+    const syncSignalPlan = (event) => {
+      const plan = event?.detail && Array.isArray(event.detail.phases) ? event.detail : savedSignalPlan();
+      if (plan) setActiveSignalPlan(plan);
     };
-  }, [adminMode]);
+    const syncStorage = (event) => {
+      if (!event?.key || event.key === SCENARIO_KEY) syncScenario(event);
+      if (!event?.key || event.key === SIGNAL_PLAN_KEY) syncSignalPlan(event);
+    };
+    window.addEventListener('storage', syncStorage);
+    window.addEventListener('urbansarthi:traffic-scenario', syncScenario);
+    window.addEventListener('urbansarthi:signal-plan', syncSignalPlan);
+    return () => {
+      window.removeEventListener('storage', syncStorage);
+      window.removeEventListener('urbansarthi:traffic-scenario', syncScenario);
+      window.removeEventListener('urbansarthi:signal-plan', syncSignalPlan);
+    };
+  }, []);
 
   const refresh = useCallback(async (overridePoint = point, overrideScenario = scenario, showProgress = false) => {
     const latitude = Number(overridePoint.latitude), longitude = Number(overridePoint.longitude);
@@ -167,15 +179,19 @@ export default function TrafficInfoPage({ adminMode = false }) {
     setActionLoading(Boolean(showProgress)); setError('');
     const params = new URLSearchParams({ minutes: '60', step_minutes: '5', scenario: overrideScenario });
     const scenarioPath = `/traffic/simulation/scenario?${params.toString()}`;
+    const hasSignalPlan = Array.isArray(activeSignalPlan?.phases) && activeSignalPlan.phases.length >= 2;
+    const timelineRequest = hasSignalPlan
+      ? api.post('/traffic/simulation/plan-scenario', { minutes: 60, step_minutes: 5, scenario: overrideScenario, signal_plan: activeSignalPlan })
+      : api.get(scenarioPath);
     try {
       const [current, timeline] = await Promise.all([
         api.get(`/traffic/current?latitude=${latitude}&longitude=${longitude}`).catch(() => null),
-        api.get(scenarioPath),
+        timelineRequest,
       ]);
       if (!Array.isArray(timeline?.timeline) || timeline.timeline.length < 2 || !timeline.summary) {
         throw new Error('The simulation service returned an incomplete timeline.');
       }
-      const snapshot = readApiSnapshot(scenarioPath);
+      const snapshot = hasSignalPlan ? null : readApiSnapshot(scenarioPath);
       setProvider(current?.flow ? current : null);
       setScenarioData(timeline);
       setFrameIndex(0); setPlaying(false); setLastUpdated(new Date(snapshot?.savedAt || Date.now()).toISOString());
@@ -184,7 +200,7 @@ export default function TrafficInfoPage({ adminMode = false }) {
     } catch (err) {
       setProvider(null);
       const isServiceFailure = !err?.status || err.status >= 500 || err.status === 408 || err.status === 429;
-      const saved = isServiceFailure ? readLocalRecord(`traffic-simulation:${overrideScenario}`) : null;
+      const saved = isServiceFailure && !hasSignalPlan ? readLocalRecord(`traffic-simulation:${overrideScenario}`) : null;
       if (saved?.value?.timeline?.length) {
         setScenarioData(saved.value);
         setFrameIndex(0); setPlaying(false);
@@ -195,7 +211,7 @@ export default function TrafficInfoPage({ adminMode = false }) {
         setError('');
       }
     } finally { setActionLoading(false); }
-  }, [point, scenario]);
+  }, [point, scenario, activeSignalPlan]);
 
 
   useEffect(() => {
@@ -215,7 +231,7 @@ export default function TrafficInfoPage({ adminMode = false }) {
     if (query.trim().length < 2) { setSuggestions((old) => ({ ...old, [field]: [] })); return; }
     suggestTimer.current = window.setTimeout(async () => {
       try {
-        const response = await api.get(`/routing/geocode?q=${encodeURIComponent(query.trim())}&limit=5`);
+        const response = await api.get(`/routing/suggest?q=${encodeURIComponent(query.trim())}&limit=6`, { timeoutMs: 8500, fallbackGraceMs: 0 });
         setSuggestions((old) => ({ ...old, [field]: response.results || [] }));
       } catch { /* keep text search available if the geocoder is offline */ }
     }, 280);
@@ -264,7 +280,7 @@ export default function TrafficInfoPage({ adminMode = false }) {
     }
     setNearbyRoadsBusy(true); setError('');
     try {
-      const response = await api.get(`/traffic/nearby-roads?latitude=${encodeURIComponent(latitude)}&longitude=${encodeURIComponent(longitude)}&radius_m=2500`, { timeoutMs: 24000 });
+      const response = await api.get(`/traffic/nearby-roads?latitude=${encodeURIComponent(latitude)}&longitude=${encodeURIComponent(longitude)}&radius_m=2500`, { timeoutMs: 28000, fallbackGraceMs: 0 });
       const roads = Array.isArray(response?.roads) ? response.roads : [];
       setNearbyRoads(roads);
       setRoadFlowPoints(roads.filter((road) => Number.isFinite(Number(road.latitude)) && Number.isFinite(Number(road.longitude))).map((road, index) => ({
@@ -380,7 +396,8 @@ export default function TrafficInfoPage({ adminMode = false }) {
 
     {adminMode ? <section className="panel traffic-location-panel traffic-admin-location-panel"><div className="traffic-info-heading"><span className="traffic-info-icon"><Activity size={18}/></span><div><h3>Simulation area</h3><p>Enter a place or use your current location, then run the 60-minute playback.</p></div></div>
       <form className="traffic-coordinate-form traffic-place-form traffic-admin-place-form" onSubmit={searchRoadActivity}><label>Enter a location<input list="traffic-admin-location-suggestions" value={locationQuery} onChange={(e) => { setLocationQuery(e.target.value); requestSuggestions('location', e.target.value); }} placeholder="City, neighbourhood, road, or junction" autoComplete="off"/><datalist id="traffic-admin-location-suggestions">{suggestions.location.map((place) => <option key={place.place_id || place.label} value={place.label}/>)}</datalist></label><button className="secondary" type="button" onClick={useCurrentLocation} disabled={searchBusy || locationBusy}><LocateFixed size={15}/>{locationBusy ? 'Finding…' : 'Use my location'}</button><label>Traffic scenario<select value={scenario} onChange={(e) => publishScenario(e.target.value)}><option value="baseline">Balanced flow</option><option value="demand_surge">High demand</option><option value="signal_priority">Signal priority</option></select></label><button className="primary" type="submit" disabled={actionLoading || searchBusy}><Activity size={15}/>{actionLoading || searchBusy ? 'Preparing…' : 'Run 60-minute simulation'}</button></form>
-      <div className="traffic-scenario-note"><ShieldCheck size={15}/><span><b>{scenarioLabel}.</b> Plan changes update this animated simulation. Live signal controllers are not connected.</span></div>
+      {activeSignalPlan && <div className="traffic-active-signal-plan"><div><span className="eyebrow">APPLIED DIGITAL TWIN PLAN</span><b>{activeSignalPlan.name || activeSignalPlan.plan_type || 'Signal timing plan'}</b><small>Junction {activeSignalPlan.junction_id ?? '—'} · {activeSignalPlan.cycle_seconds || '—'}s cycle · {activeSignalPlan.phases.length} phases</small></div><span className="traffic-plan-green-split">N/S {activeSignalPlan.phases.filter((phase) => /north|south|_ns/i.test(`${phase.movement || ''} ${phase.name || ''}`)).reduce((sum, phase) => sum + Number(phase.green_seconds || 0), 0)}s · E/W {activeSignalPlan.phases.filter((phase) => /east|west|_ew/i.test(`${phase.movement || ''} ${phase.name || ''}`)).reduce((sum, phase) => sum + Number(phase.green_seconds || 0), 0)}s</span></div>}
+      <div className="traffic-scenario-note"><ShieldCheck size={15}/><span><b>{scenarioLabel}.</b> {activeSignalPlan ? 'The simulation recalculates directional queues using this plan’s actual green, yellow and all-red timings.' : 'Plan changes update this animated simulation. Live signal controllers are not connected.'}</span></div>
     </section> : <section className="panel traffic-location-panel"><div className="traffic-info-heading"><span className="traffic-info-icon"><MapPin size={18}/></span><div><h3>Find traffic near a place or along a route</h3><p>Suggestions appear while you type. The selected area refreshes the traffic data and map.</p></div><button className="utility" type="button" onClick={useCurrentLocation} disabled={locationBusy}><LocateFixed size={14}/>{locationBusy ? 'Finding location…' : 'Use my location'}</button></div>
       <div className="route-pref-options traffic-search-tabs"><button type="button" className={searchMode === 'location' ? 'selected' : ''} onClick={() => setSearchMode('location')}><MapPin size={14}/>A location</button><button type="button" className={searchMode === 'route' ? 'selected' : ''} onClick={() => setSearchMode('route')}><Route size={14}/>A route</button></div>
       <form className="traffic-coordinate-form traffic-place-form" onSubmit={searchRoadActivity}>
@@ -423,7 +440,7 @@ export default function TrafficInfoPage({ adminMode = false }) {
         <div className="traffic-scenario-kpis"><div><small>Simulated time</small><strong>{frame.minute}<em> / 60 min</em></strong></div><div><small>Total queued vehicles</small><strong>{int(frame.queue_total)}</strong><span>{previousFrame && frame.queue_total !== previousFrame.queue_total ? `${frame.queue_total > previousFrame.queue_total ? '+' : ''}${int(frame.queue_total - previousFrame.queue_total)} since last step` : 'Starting snapshot'}</span></div><div><small>Heavy roads</small><strong>{frame.heavy_roads}<em> / {scenarioData.summary.road_count}</em></strong><span>{fmt((frame.heavy_roads / Math.max(scenarioData.summary.road_count || frame.roads.length, 1)) * 100, '%')} of road segments in heavy flow</span></div><div><small>Network queue change</small><strong>{fmt((frame.queue_total - timeline[0].queue_total) / Math.max(timeline[0].queue_total, 1) * 100, '%')}</strong><span>vs. minute 0</span></div></div>
         <div className="traffic-playback"><div className="traffic-playback-actions"><button type="button" className="primary" onClick={playing ? () => setPlaying(false) : startPlayback}>{playing ? <><Pause size={15}/>Pause playback</> : <><Play size={15}/>{frameIndex >= timeline.length - 1 ? 'Replay 60 minutes' : frameIndex > 0 ? 'Resume playback' : 'Play 60-minute forecast'}</>}</button><button type="button" className="utility" onClick={() => { setPlaying(false); setFrameIndex(0); }}><RefreshCw size={14}/>Reset</button><span>Selected time: {Math.min(60, frame.minute)} simulated minutes</span></div><input className="traffic-time-slider" type="range" min="0" max={timeline.length - 1} value={frameIndex} onChange={(e) => { setPlaying(false); setFrameIndex(Number(e.target.value)); }} aria-label="Forecast time"/><div className="traffic-time-labels"><span>Now</span><span>15 min</span><span>30 min</span><span>45 min</span><span>60 min</span></div><div className="traffic-forecast-chart"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="Queue trend throughout the forecast"><polyline points={chartPoints || '0,70 100,70'} fill="none" stroke="currentColor" strokeWidth="2.4" vectorEffect="non-scaling-stroke"/></svg>{timeline.map((item, index) => <button key={item.minute} type="button" title={`${item.minute} min · ${item.queue_total} queued`} className={index === frameIndex ? 'active' : ''} style={{ left: `${index / Math.max(timeline.length - 1, 1) * 100}%` }} onClick={() => { setPlaying(false); setFrameIndex(index); }}><span>{item.minute}m</span></button>)}</div></div>
       </section>
-      <TrafficSimulationScene roads={roads} frame={frame} scenario={scenario} playing={playing} areaName="Network model scenario"/>
+      <TrafficSimulationScene roads={roads} frame={frame} scenario={scenario} signalPlan={activeSignalPlan || scenarioData.signal_plan} playing={playing} areaName="Network model scenario"/>
       <section className="panel traffic-road-list"><div className="traffic-info-heading"><span className="traffic-info-icon"><Route size={18}/></span><div><h3>Road activity · minute {frame.minute}</h3><p>Vehicle queues and movement update as playback advances.</p></div><span className="status-pill">{roads.length} segments</span></div><div className="traffic-road-table"><div className="traffic-road-row traffic-road-header"><span>Road segment</span><span>Vehicle count</span><span>Queued vehicles</span><span>Congestion</span></div>{roads.slice(0, 18).map((road) => <div className="traffic-road-row" key={road.road}><b>{road.road}</b><span>{road.vehicles == null ? '—' : int(road.vehicles)}</span><span>{fmt(road.queue)}</span><span className={`road-level ${String(road.level).toLowerCase()}`}>{road.level}</span></div>)}</div><p className="traffic-model-footnote">{(scenarioData.notes || []).join(' ')}</p></section>
     </>}
 

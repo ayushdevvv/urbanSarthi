@@ -21,9 +21,9 @@ export default function SignalPlansPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState('');
   const referencePlans = [
-    { id: 'scenario-plan-1', junction_id: 12, plan_type: 'adaptive_peak', status: 'reference', cycle_seconds: 90, rationale: 'Scenario timing balances the heavier north south flow.', phases: [{ name: 'North South', movement: 'north_south', green_seconds: 34, yellow_seconds: 3, all_red_seconds: 1 }, { name: 'East West', movement: 'east_west', green_seconds: 22, yellow_seconds: 3, all_red_seconds: 1 }] },
-    { id: 'scenario-plan-2', junction_id: 8, plan_type: 'transit_priority', status: 'reference', cycle_seconds: 78, rationale: 'Scenario timing gives a short priority window to public transport.', phases: [{ name: 'North South', movement: 'north_south', green_seconds: 28, yellow_seconds: 3, all_red_seconds: 1 }, { name: 'East West', movement: 'east_west', green_seconds: 18, yellow_seconds: 3, all_red_seconds: 1 }] },
-    { id: 'scenario-plan-3', junction_id: 4, plan_type: 'off_peak', status: 'reference', cycle_seconds: 65, rationale: 'Scenario timing reduces unnecessary waiting during lighter demand.', phases: [{ name: 'North South', movement: 'north_south', green_seconds: 24, yellow_seconds: 3, all_red_seconds: 1 }, { name: 'East West', movement: 'east_west', green_seconds: 15, yellow_seconds: 3, all_red_seconds: 1 }] },
+    { id: 'scenario-plan-1', junction_id: 12, plan_type: 'adaptive_peak', status: 'reference', cycle_seconds: 64, rationale: 'Scenario timing balances the heavier north south flow.', phases: [{ name: 'North South', movement: 'north_south', green_seconds: 34, yellow_seconds: 3, all_red_seconds: 1 }, { name: 'East West', movement: 'east_west', green_seconds: 22, yellow_seconds: 3, all_red_seconds: 1 }] },
+    { id: 'scenario-plan-2', junction_id: 8, plan_type: 'transit_priority', status: 'reference', cycle_seconds: 54, rationale: 'Scenario timing gives a short priority window to public transport.', phases: [{ name: 'North South', movement: 'north_south', green_seconds: 28, yellow_seconds: 3, all_red_seconds: 1 }, { name: 'East West', movement: 'east_west', green_seconds: 18, yellow_seconds: 3, all_red_seconds: 1 }] },
+    { id: 'scenario-plan-3', junction_id: 4, plan_type: 'off_peak', status: 'reference', cycle_seconds: 47, rationale: 'Scenario timing reduces unnecessary waiting during lighter demand.', phases: [{ name: 'North South', movement: 'north_south', green_seconds: 24, yellow_seconds: 3, all_red_seconds: 1 }, { name: 'East West', movement: 'east_west', green_seconds: 15, yellow_seconds: 3, all_red_seconds: 1 }] },
   ];
   const registeredPlans = Array.isArray(plans) ? plans : [];
   // Reference timing strategies are offered only after a real plans-endpoint error.
@@ -44,8 +44,20 @@ export default function SignalPlansPage() {
     const type = String(plan?.plan_type || '').toLowerCase();
     const scenario = type.includes('transit') || type.includes('priority') || type.includes('adaptive') ? 'signal_priority' : type.includes('peak') || type.includes('surge') ? 'demand_surge' : 'baseline';
     const label = scenario === 'signal_priority' ? 'Signal-priority sensitivity' : scenario === 'demand_surge' ? 'Higher demand' : 'Balanced flow';
-    try { localStorage.setItem('urbansarthi.activeTrafficScenario', scenario); } catch { /* scenario will still be announced in this session */ }
+    const activePlan = {
+      id: plan.id, public_id: plan.public_id || null,
+      name: plan.name || String(plan.plan_type || 'Signal timing plan').replaceAll('_', ' '),
+      plan_type: plan.plan_type || 'manual', junction_id: Number(plan.junction_id) || null,
+      cycle_seconds: Number(plan.cycle_seconds) || (plan.phases || []).reduce((sum, phase) => sum + Number(phase.green_seconds || 0) + Number(phase.yellow_seconds || 0) + Number(phase.all_red_seconds || 0), 0),
+      phases: Array.isArray(plan.phases) ? plan.phases.map((phase) => ({ ...phase })) : [],
+      rationale: plan.rationale || '', applied_at: new Date().toISOString(),
+    };
+    try {
+      localStorage.setItem('urbansarthi.activeTrafficScenario', scenario);
+      localStorage.setItem('urbansarthi.activeSignalPlan', JSON.stringify(activePlan));
+    } catch { /* the same-tab event still shares the plan in this session */ }
     window.dispatchEvent(new CustomEvent('urbansarthi:traffic-scenario', { detail: { scenario, label } }));
+    window.dispatchEvent(new CustomEvent('urbansarthi:signal-plan', { detail: activePlan }));
     return label;
   }
 

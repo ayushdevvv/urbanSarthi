@@ -93,20 +93,33 @@ def _ensure_report_table() -> None:
         inspector = sa.inspect(bind)
 
     existing_columns = {column["name"] for column in inspector.get_columns(_TABLE)}
+    safe_addition_names = {column.name for column in _SAFE_LEGACY_ADDITIONS}
+
+    # Validate the table's identity and core payload columns before making any
+    # additive repairs. This prevents a partial/unknown table (for example a
+    # stray table containing only `id`) from being modified before we fail.
+    core_required = _REQUIRED_COLUMNS - safe_addition_names
+    missing_core_columns = sorted(core_required - existing_columns)
+    if missing_core_columns:
+        raise RuntimeError(
+            f"Cannot adopt existing {_TABLE}: required columns are missing: "
+            f"{', '.join(missing_core_columns)}. No existing table or report rows "
+            "were modified. Review the production schema before proceeding."
+        )
+
+    # The two known legacy omissions are safe to add only after the remaining
+    # required schema has been verified. Server defaults preserve existing rows.
     for column in _SAFE_LEGACY_ADDITIONS:
         if column.name not in existing_columns:
             op.add_column(_TABLE, column)
             existing_columns.add(column.name)
 
-    # Do not guess at values or types for any other missing required fields.
-    # Stop with a clear message rather than corrupting rows or fabricating data.
     missing_columns = sorted(_REQUIRED_COLUMNS - existing_columns)
     if missing_columns:
         raise RuntimeError(
             f"Cannot adopt existing {_TABLE}: required columns are missing: "
-            f"{', '.join(missing_columns)}. Known legacy columns were repaired "
-            "additively; no existing table or report rows were dropped. "
-            "Review the remaining production schema before proceeding."
+            f"{', '.join(missing_columns)}. No existing table or report rows "
+            "were modified. Review the production schema before proceeding."
         )
 
     # Create only missing indexes. Existing indexes with the expected name but

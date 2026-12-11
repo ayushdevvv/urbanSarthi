@@ -3,6 +3,7 @@ import { Activity, AlertTriangle, Clock3, CloudSun, LocateFixed, MapPin, Refresh
 import PageIntro from '../../components/shared/PageIntro.jsx';
 import CityMap from '../../components/maps/CityMap.jsx';
 import { api } from '../../services/api/client.js';
+import usePlaceSuggestions from '../../hooks/usePlaceSuggestions.js';
 import { loadLocationAirQuality } from '../../services/airQuality.js';
 import { searchPublicPlaces } from '../../services/publicRouting.js';
 import './location-aqi.css';
@@ -53,6 +54,7 @@ function AirQualityTrend({ rows }) {
 
 export default function AirQualityPage({ authorityMode = false, forecastFocus = false } = {}) {
   const [query, setQuery] = useState('Lucknow, Uttar Pradesh');
+  const placeSuggestions = usePlaceSuggestions(query);
   const [location, setLocation] = useState(null);
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -141,7 +143,7 @@ export default function AirQualityPage({ authorityMode = false, forecastFocus = 
     <PageIntro eyebrow={authorityMode ? "CITY ENVIRONMENT" : forecastFocus ? "PERSONAL AIR OUTLOOK" : "LOCAL CONDITIONS"} title={authorityMode ? "Air quality monitoring" : forecastFocus ? "24-hour AQI forecast" : "Air quality"} description={authorityMode ? "Review current AQI, pollutant readings and the next 24 hours of forecast for a selected area." : forecastFocus ? "See how air quality may change through the day, compare forecast highs and lows, and check pollutant levels for your area." : "Check current AQI, pollutant levels and the next 24 hours of forecast for your chosen location."} action={<button className="utility" type="button" onClick={() => location && load(location.latitude, location.longitude, location.label)} disabled={!location || loading}><RefreshCw size={14}/>{loading ? 'Updating…' : 'Refresh'}</button>} />
     <section className="panel air-search-panel">
       <form className="air-location-form" onSubmit={search}>
-        <label htmlFor="air-location-query"><span className="eyebrow">SEARCH AREA</span><span className="air-location-input"><MapPin size={17}/><input id="air-location-query" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Enter city, neighbourhood, or address" autoComplete="off" /></span></label>
+        <label htmlFor="air-location-query"><span className="eyebrow">SEARCH AREA</span><span className="air-location-input"><MapPin size={17}/><input id="air-location-query" list="air-location-suggestions" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Enter city, neighbourhood, or address" autoComplete="off" /><datalist id="air-location-suggestions">{placeSuggestions.map((place) => <option key={place.place_id || place.label} value={place.label}/>)}</datalist></span></label>
         <button className="primary" type="submit" disabled={loading}><Search size={15}/>{loading ? 'Checking…' : 'Check air quality'}</button>
         <button className="secondary" type="button" onClick={useLocation} disabled={locating || loading}><LocateFixed size={15}/>{locating ? 'Locating…' : 'Use my location'}</button>
       </form>

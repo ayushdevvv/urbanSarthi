@@ -27,37 +27,22 @@
 .traffic-sim-live b{border-left:1px solid var(--border,#dfe5da);padding-left:9px;color:#628540}
 .traffic-sim-scene-canvas{width:100%;border:1px solid #c4d0c1;border-radius:14px;overflow:hidden;background:#e3eadf;box-shadow:inset 0 0 0 1px #fff7}
 .traffic-sim-scene-canvas svg{width:100%;height:auto;display:block;min-height:310px}
-.traffic-sim-scene.is-playing .sim-car{animation:traffic-car-idle 1.6s linear infinite;transform-box:fill-box;transform-origin:center}
-.traffic-sim-scene.is-playing .sim-car-s{animation-name:traffic-car-s}
-.traffic-sim-scene.is-playing .sim-car-n{animation-name:traffic-car-n}
-.traffic-sim-scene.is-playing .sim-car-e{animation-name:traffic-car-e}
-.traffic-sim-scene.is-playing .sim-car-w{animation-name:traffic-car-w}
-@keyframes traffic-car-idle{from{translate:0 0}to{translate:0 -20px}}
-@keyframes traffic-car-s{from{translate:0 0}to{translate:0 26px}}
-@keyframes traffic-car-n{from{translate:0 0}to{translate:0 -26px}}
-@keyframes traffic-car-e{from{translate:0 0}to{translate:26px 0}}
-@keyframes traffic-car-w{from{translate:0 0}to{translate:-26px 0}}
 @keyframes traffic-sim-pulse{50%{box-shadow:0 0 0 7px #35a96c12}}
 .traffic-sim-scene-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .traffic-sim-signal-summary,.traffic-sim-road-key{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .traffic-sim-signal-summary>span{display:flex;align-items:center;gap:6px;border-radius:8px;padding:7px 9px;font-size:10px;font-weight:900;letter-spacing:.3px}
 .traffic-sim-signal-summary>span i{width:8px;height:8px;border-radius:50%;background:currentColor}
 .traffic-sim-signal-summary .go{color:#237448;background:#e2f4e6;border:1px solid #bce5c7}
-.traffic-sim-signal-summary .stop{color:#a34742;background:#f9e7e4;border:1px solid #f0ccc7}
+.traffic-sim-signal-summary .stop{color:#a34742;background:#f9e7e4;border:1px solid #f0ccc7}.traffic-sim-signal-summary .caution{color:#946d17;background:#fff4d5;border:1px solid #ead59a}
 .traffic-sim-signal-summary small{font-size:10px;color:var(--muted,#657269)}
 .traffic-sim-road-key span{display:flex;align-items:center;gap:6px;color:var(--muted,#657269);font-size:10px;font-weight:700}
 .traffic-sim-road-key i{display:inline-block;width:14px;height:8px;border-radius:3px}
 .traffic-sim-road-key .light-road{background:#7e8984}.traffic-sim-road-key .light-car{background:#71b9ea;border:1px solid #eaf2ee}.traffic-sim-road-key .light-person{height:10px;width:10px;border-radius:50%;background:#35665b}
-.dark-theme .traffic-sim-scene-head h3{color:var(--text)}.dark-theme .traffic-sim-live{background:#263226;color:#d7e8d1;border-color:#435341}.dark-theme .traffic-sim-signal-summary .go{background:#203c2a;color:#a7e4b8;border-color:#375b41}.dark-theme .traffic-sim-signal-summary .stop{background:#442b2a;color:#f1aaa4;border-color:#66403d}
+.dark-theme .traffic-sim-scene-head h3{color:var(--text)}.dark-theme .traffic-sim-live{background:#263226;color:#d7e8d1;border-color:#435341}.dark-theme .traffic-sim-signal-summary .go{background:#203c2a;color:#a7e4b8;border-color:#375b41}.dark-theme .traffic-sim-signal-summary .stop{background:#442b2a;color:#f1aaa4;border-color:#66403d}.dark-theme .traffic-sim-signal-summary .caution{background:#493c25;color:#f2d38a;border-color:#6a5934}
 @media(max-width:720px){.traffic-sim-scene{padding:13px}.traffic-sim-scene-head{align-items:flex-start;flex-direction:column}.traffic-sim-scene-canvas svg{min-height:230px}.traffic-sim-scene-footer{align-items:flex-start;flex-direction:column}}
 @media(prefers-reduced-motion:reduce){.traffic-sim-scene *{animation:none!important;transition:none!important}}
 
 /* Simulation playback motion and authority control refinements. */
-.traffic-sim-scene.is-playing .sim-car{animation-duration:1.55s;animation-timing-function:linear;animation-iteration-count:infinite;animation-direction:normal}
-@keyframes traffic-car-s{from{translate:0 0}to{translate:0 24px}}
-@keyframes traffic-car-n{from{translate:0 0}to{translate:0 -24px}}
-@keyframes traffic-car-e{from{translate:0 0}to{translate:28px 0}}
-@keyframes traffic-car-w{from{translate:0 0}to{translate:-28px 0}}
 @media(max-width:900px){.traffic-admin-place-form{grid-template-columns:minmax(0,1fr) auto!important}}
 @media(max-width:560px){.traffic-admin-place-form{grid-template-columns:1fr!important}}
 
@@ -136,3 +121,6 @@
 .citizen-app.dark .traffic-road-status.moving, .authority-app.dark .traffic-road-status.moving { background: #244334; color: #a8dab4; }
 .citizen-app.dark .traffic-road-congestion, .authority-app.dark .traffic-road-congestion { background: #263d34; }
 .citizen-app.dark .traffic-nearby-empty > b, .authority-app.dark .traffic-nearby-empty > b { color: #e6efe7; }
+
+.citizen-app.dark .traffic-sim-signal-summary .caution,
+.authority-app.dark .traffic-sim-signal-summary .caution { background: #493c25; color: #f2d38a; border-color: #6a5934; }

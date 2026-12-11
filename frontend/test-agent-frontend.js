@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8');
-const readBackend = (relativePath) => fs.readFileSync(path.join(root, '../backend', relativePath), 'utf8');
+const hasBackendSource = fs.existsSync(path.join(root, '../backend/app/api/traffic.py'));
+const readBackend = (relativePath) => hasBackendSource ? fs.readFileSync(path.join(root, '../backend', relativePath), 'utf8') : '';
 const assert = (condition, message) => {
   if (!condition) {
     console.error(`FAIL: ${message}`);
@@ -83,12 +84,12 @@ assert(carbon.includes('CO₂') && carbon.includes('NOx') && carbon.includes('PM
 console.log('✓ Carbon and pollutant estimator verified');
 
 const iot = read('src/pages/authority/IotNetworkPage.jsx');
-assert(iot.includes("api.get('/aqi/observations?max_age_hours=720&limit=200')"), 'IoT page must retrieve stored observations');
-assert(iot.includes("api.post('/aqi/observations', payload)"), 'IoT page must submit sensor observations to backend');
-assert(iot.includes("aqi: ''") && iot.includes("form.aqi !== ''"), 'IoT sensor must not invent AQI when only particulate readings are supplied');
-assert(iot.includes('HTTP ingestion available') && iot.includes('does not currently run an MQTT broker'), 'IoT transport and limits must be explicit');
-console.log('✓ IoT observation ingestion and device registry verified');
-
+for (const endpoint of ['/overview', '/vehicles', '/heatmap', '/hotspots', '/coverage', '/assets/impact', '/interventions']) assert(iot.includes(endpoint), `Mobile intelligence workspace must retrieve ${endpoint}`);
+for (const endpoint of ['/devices/provision', '/telemetry/batch', '/interventions/evaluate']) assert(iot.includes(endpoint), `Mobile intelligence workspace must connect ${endpoint}`);
+assert(iot.includes('X-IoT-Admin-Key') && iot.includes('const [adminKey, setAdminKey]') && !iot.includes('localStorage.setItem'), 'Browser provisioning must use an in-session admin key without persisting secrets');
+assert(iot.includes('No telemetry yet') && iot.includes('not official CPCB AQI'), 'Mobile sensor screens must distinguish missing telemetry and PM concentration from official AQI');
+assert(iot.includes('acknowledged') && iot.includes('resolved') && iot.includes('school') && iot.includes('hospital'), 'Mobile intelligence workspace must support human-reviewed interventions and sensitive assets');
+console.log('✓ Mobile intelligence network, device provisioning and decision workspaces verified');
 
 const trafficInfo = read('src/pages/citizen/TrafficInfoPage.jsx');
 assert(trafficInfo.includes('buildReferenceScenario') && trafficInfo.includes('trafficSimulationSeed') && trafficInfo.includes('setScenarioData(buildReferenceScenario(trafficSimulationSeed, overrideScenario))'), 'Traffic Simulation must render the bundled SUMO reference scenario when its API and saved response are unavailable');
@@ -119,7 +120,7 @@ assert(routePlanner.includes('slice(0, 3)') && routePlanner.includes('3 road rou
 assert(routePlanner.includes('String.fromCharCode(65 + index)') || routePlanner.includes('Route A'), 'Route planner should label distinct road alternatives');
 assert(routePlanner.includes('route-carbon-grid') && routePlanner.includes('route-emission-card'), 'Each route alternative must have a dedicated premium carbon card');
 assert(routePlanner.includes('sortRouteOptions') && routePlanner.includes('const displayRoutes') && routePlanner.includes('preference_match === preference'), 'Route cards and map must prioritize the geometry returned for the active preference');
-assert(routePlanner.includes("lastAutoKey.current = '';") && routePlanner.includes('planRunRef.current += 1;') && routePlanner.includes('destination.resolved, mode, preference]'), 'Editing or swapping locations must cancel stale requests, and every route preference must trigger a fresh route search.');
+assert(routePlanner.includes("lastAutoKey.current = '';") && routePlanner.includes('planRunRef.current += 1;') && routePlanner.includes('destination.resolved, mode, preference, journeyProfile]'), 'Editing or swapping locations must cancel stale requests, and route preferences / journey profiles must trigger a fresh route search.');
 assert(routePlanner.includes('preference: requestedPreference') && routePlanner.includes("preference === 'shortest'") && routePlanner.includes('distance_meters'), 'Shortest, balanced and cleanest must request and rank real mapped alternatives using their own criteria.');
 assert(routePlanner.includes('setResult(null); setSelectedRouteId(null);') && routePlanner.includes('Checking live road-routing providers'), 'Route planning must show progress while fresh road paths are requested');
 assert(routePlanner.includes('Promise.all([') && routePlanner.includes('resolveMappedPlace(originQuery)') && routePlanner.includes('resolveMappedPlace(destinationQuery)'), 'Route submit must resolve both typed endpoints together instead of stopping after the first unresolved place');
@@ -131,12 +132,14 @@ const publicRouting = read('src/services/publicRouting.js');
 assert(publicRouting.includes('OSRM_BASES') && publicRouting.includes('requestValhalla') && publicRouting.includes('detourWaypoints'), 'Route fallback must query multiple OSM routers and forced road-network waypoints');
 assert(trafficInfo.includes('/traffic/nearby-roads') && trafficInfo.includes('navigator.geolocation') && trafficInfo.includes('Traffic on nearby roads') && trafficInfo.includes('searchPublicPlaces'), 'Citizen traffic conditions must use device location, resilient place search and named nearby road conditions.');
 const trafficApi = readBackend('app/api/traffic.py');
-assert(trafficApi.includes('@router.get("/nearby-roads"') && trafficApi.includes('_tomtom_road_flow') && trafficApi.includes('TrafficObservation') && trafficApi.includes('out body geom qt 70'), 'Nearby-road traffic must use named road geometry and measured provider or recent junction observations.');
-assert(trafficApi.includes('def _closest_point_on_road') && trafficApi.includes('ratio = 0.0 if length_sq <= 1e-9'), 'Nearby traffic must snap to the closest point along each road segment, not only a distant OSM vertex.');
-const nearbyTrafficApi = trafficApi.slice(trafficApi.indexOf('@router.get("/nearby-roads"'), trafficApi.indexOf('@router.get("/current"'));
-assert(trafficApi.includes('status": "No reading"') && !nearbyTrafficApi.includes('get_simulation_snapshot'), 'Nearby traffic must not infer heavy/slow/moving labels from a simulation.');
-const routingBackend = readBackend('app/services/routing.py');
-assert(routingBackend.includes('"shortest": (1.00') && routingBackend.includes('"cleanest": (0.82') && routingBackend.includes('"balanced": (0.55'), 'Backend route preferences must change route-engine costing as well as result order.');
+if (hasBackendSource) {
+  assert(trafficApi.includes('@router.get("/nearby-roads"') && trafficApi.includes('_tomtom_road_flow') && trafficApi.includes('TrafficObservation') && trafficApi.includes('out body geom qt 70'), 'Nearby-road traffic must use named road geometry and measured provider or recent junction observations.');
+  assert(trafficApi.includes('def _closest_point_on_road') && trafficApi.includes('ratio = 0.0 if length_sq <= 1e-9'), 'Nearby traffic must snap to the closest point along each road segment, not only a distant OSM vertex.');
+  const nearbyTrafficApi = trafficApi.slice(trafficApi.indexOf('@router.get("/nearby-roads"'), trafficApi.indexOf('@router.get("/current"'));
+  assert(trafficApi.includes('status": "No reading"') && !nearbyTrafficApi.includes('get_simulation_snapshot'), 'Nearby traffic must not infer heavy/slow/moving labels from a simulation.');
+  const routingBackend = readBackend('app/services/routing.py');
+  assert(routingBackend.includes('"shortest": (1.00') && routingBackend.includes('"cleanest": (0.82') && routingBackend.includes('"balanced": (0.55'), 'Backend route preferences must change route-engine costing as well as result order.');
+}
 const responsiveShell = read('src/styles/app-shell-refinement.css');
 assert(responsiveShell.includes('@media (max-width: 800px)') && responsiveShell.includes('@media (max-width: 520px)'), 'Shared navigation must adapt across tablet and phone widths.');
 assert(read('src/pages/citizen/traffic-simulation.css').includes('@media (max-width: 420px)'), 'Nearby traffic cards and map controls must adapt to narrow phones.');
@@ -186,11 +189,24 @@ assert(app.includes('path="aqi-forecast" element={<AirQualityPage forecastFocus 
 assert(airQualityPage.includes('autoLoadStarted') && airQualityPage.includes('void search()') && airQualityPage.includes('forecast-first'), 'Citizen forecast must load its default location on entry and prioritize the outlook on the forecast route');
 assert(airQualityPage.includes('forecastAverage') && airQualityPage.includes('forecastIntervalLabel') && airQualityPage.includes('forecastCategory(row)'), 'Citizen forecast must show correctly scaled summary metrics and provider-aware time intervals');
 const signalUi = read('src/pages/authority/SignalPlansPage.jsx');
-const signalApi = fs.readFileSync(path.join(root, '../backend/app/api/signals.py'), 'utf8');
-const signalService = fs.readFileSync(path.join(root, '../backend/app/services/signal_planning.py'), 'utf8');
-assert(signalUi.includes('AVAILABLE SCENARIOS') && signalUi.includes('simulateSelected') && signalApi.includes('/signals/plans') && signalService.includes('generate_recommendation'), 'Digital Twin signal-plan UI, API routes and planning service must remain in the release');
+const signalApi = readBackend('app/api/signals.py');
+const signalService = readBackend('app/services/signal_planning.py');
+assert(signalUi.includes('AVAILABLE SCENARIOS') && signalUi.includes('simulateSelected'), 'Digital Twin signal-plan UI must remain in the release');
+if (hasBackendSource) assert(signalApi.includes('/signals/plans') && signalService.includes('generate_recommendation'), 'Digital Twin API routes and planning service must remain in the combined release');
+const signalMotionSource = read('src/services/trafficSignalMotion.js');
+const simulationSceneSource = read('src/pages/authority/TrafficSimulationScene.jsx');
+if (hasBackendSource) assert(trafficApi.includes('/simulation/plan-scenario') && trafficApi.includes('apply_signal_plan_to_scenario'), 'Traffic simulation must expose the selected signal-plan what-if endpoint.');
+assert(trafficInfo.includes("api.post('/traffic/simulation/plan-scenario'") && trafficInfo.includes('signalPlan={activeSignalPlan || scenarioData.signal_plan}'), 'Traffic simulation must pass the latest applied Digital Twin plan to the queue forecast and animated scene.');
+assert(signalMotionSource.includes('nextGreenStart') && signalMotionSource.includes('getVehicleProgress') && read('src/services/traffic3d/engine.js').includes('nextGreenStart') && simulationSceneSource.includes('buildSignalSchedule'), 'Vehicle motion must obey signal timing and stop at red lights rather than animate randomly.');
+assert(!read('src/pages/citizen/traffic-simulation.css').includes('traffic-car-s'), 'Random CSS vehicle translation must be removed.');
+const placeHook = read('src/hooks/usePlaceSuggestions.js');
+assert(placeHook.includes('/routing/suggest') && read('src/components/shared/FloatingAgentWidget.jsx').includes('incident-location-suggestions'), 'Location autocomplete must use the shared public place suggestion service in the incident form.');
+for (const page of ['src/pages/citizen/RoutePlannerPage.jsx', 'src/pages/citizen/TransitPage.jsx', 'src/pages/citizen/AirQualityPage.jsx', 'src/pages/citizen/AqiVisionPage.jsx']) assert(read(page).includes('usePlaceSuggestions'), `${page} must provide public place autocomplete while typing.`);
+assert(trafficInfo.includes('/routing/suggest'), 'Nearby road discovery must use the shared location suggestion endpoint.');
+if (hasBackendSource) assert(trafficApi.includes('overpass-api.de/api/interpreter') && trafficApi.includes('overpass.kumi.systems'), 'Nearby road discovery must use keyless OpenStreetMap road data.');
 console.log('✓ Signal planning source files retained');
 console.log('✓ Live-first loading, error-only recovery views, route sorting, AQI provenance and workflow navigation verified');
+if (!hasBackendSource) console.log('↪ Backend contract checks skipped in standalone frontend package; they run in the combined release.');
 
 
 // Runtime check: the live server response must win even when a local snapshot exists.

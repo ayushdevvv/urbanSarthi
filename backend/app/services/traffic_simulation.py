@@ -145,3 +145,87 @@ def get_simulation_scenario(minutes: int = 60, step_minutes: int = 5, scenario: 
         "timeline": timeline,
         "notes": ["Forecast trained on 518,400 rows from 36 SUMO-generated runs across 80 road edges.", "Minutes 0–30 use the trained 30-minute model horizon; minutes 30–60 are guided by the independently trained 60-minute model with interpolation between model horizons.", "This is a model scenario, not a live road-camera feed or a running SUMO/TraCI process."] + (["Demand-surge mode applies a visible +22% queue sensitivity overlay by the selected horizon; this overlay is a what-if assumption, not a separately trained demand model."] if scenario == "demand_surge" else ["Signal-priority mode applies a bounded queue-reduction sensitivity overlay; this is not a measured signal-control outcome."] if scenario == "signal_priority" else []),
     }
+
+
+def apply_signal_plan_to_scenario(base_scenario: dict, signal_plan: dict) -> dict:
+    """Apply a bounded, transparent signal-plan sensitivity to a model scenario.
+
+    This is an analytical what-if overlay, not SUMO execution or a calibrated
+    prediction of field impact. It makes the selected plan materially affect
+    the displayed queue trajectory while keeping the caveat explicit.
+    """
+    import copy
+
+    phases = signal_plan.get("phases") if isinstance(signal_plan, dict) else None
+    if not isinstance(phases, list) or len(phases) < 2:
+        raise ValueError("A signal plan must contain at least two phases.")
+
+    green_seconds: list[float] = []
+    demand_weights: list[float] = []
+    for phase in phases:
+        if not isinstance(phase, dict):
+            raise ValueError("Every signal-plan phase must be an object.")
+        green = max(0.0, float(phase.get("green_seconds", 0)))
+        demand = max(0.0, float(phase.get("demand_weight", 1.0)))
+        green_seconds.append(green)
+        demand_weights.append(demand)
+
+    if sum(green_seconds) <= 0:
+        raise ValueError("Signal-plan green allocations must add up to more than zero.")
+    if sum(demand_weights) <= 0:
+        demand_weights = [1.0 for _ in phases]
+
+    demand_total = sum(demand_weights)
+    green_total = sum(green_seconds)
+    demand_shares = [value / demand_total for value in demand_weights]
+    green_shares = [value / green_total for value in green_seconds]
+    alignment = sum(demand * green for demand, green in zip(demand_shares, green_shares))
+    equal_baseline = sum(demand * (1.0 / len(phases)) for demand in demand_shares)
+    # Keep the adjustment within the same conservative bounds used by the
+    # single-junction signal-plan analytical what-if workflow.
+    relative_delta = max(-0.15, min(0.20, (alignment - equal_baseline) * 1.5))
+
+    result = copy.deepcopy(base_scenario)
+    duration = max(1, int(result.get("duration_minutes") or 60))
+    for frame in result.get("timeline", []):
+        progress = max(0.0, min(1.0, float(frame.get("minute", 0)) / duration))
+        factor = max(0.75, min(1.25, 1.0 - relative_delta * progress))
+        roads = frame.get("roads") or []
+        adjusted = []
+        for road in roads:
+            row = dict(road)
+            row["queue"] = round(max(0.0, float(row.get("queue", 0)) * factor), 1)
+            row["level"] = "Free" if row["queue"] < 3 else "Moderate" if row["queue"] < 10 else "Heavy"
+            adjusted.append(row)
+        frame["roads"] = adjusted
+        frame["queue_total"] = round(sum(item["queue"] for item in adjusted))
+        frame["heavy_roads"] = sum(item["level"] == "Heavy" for item in adjusted)
+        frame["moderate_roads"] = sum(item["level"] == "Moderate" for item in adjusted)
+        frame["free_roads"] = sum(item["level"] == "Free" for item in adjusted)
+
+    timeline = result.get("timeline") or []
+    if timeline:
+        start, end = timeline[0], timeline[-1]
+        result["summary"] = {
+            **(result.get("summary") or {}),
+            "queue_start": start["queue_total"],
+            "queue_end": end["queue_total"],
+            "queue_change_percent": round((end["queue_total"] - start["queue_total"]) / max(start["queue_total"], 1) * 100, 1),
+            "heavy_roads_start": start["heavy_roads"],
+            "heavy_roads_end": end["heavy_roads"],
+        }
+
+    result["signal_plan"] = {
+        "name": signal_plan.get("name") or signal_plan.get("title") or "Selected Digital Twin plan",
+        "cycle_seconds": round(sum(green_seconds) + sum(max(0.0, float(p.get("yellow_seconds", 3))) + max(0.0, float(p.get("all_red_seconds", 1))) for p in phases)),
+        "phase_count": len(phases),
+        "demand_green_alignment_score": round(alignment, 4),
+        "estimated_relative_queue_change": round(relative_delta, 4),
+        "method": "demand-green-alignment sensitivity overlay",
+        "sumo_run": False,
+    }
+    result["mode"] = "trained_model_scenario_with_signal_plan_overlay"
+    result.setdefault("notes", []).append(
+        "The selected Digital Twin signal plan changes this queue trajectory through a bounded analytical sensitivity overlay; this is not a SUMO run, calibrated field forecast, or signal-controller command."
+    )
+    return result

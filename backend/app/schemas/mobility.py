@@ -18,6 +18,7 @@ class RoutePlanIn(BaseModel):
     preference: Literal["fastest", "cleanest", "balanced"] = "balanced"
     modes: list[Literal["driving", "walking", "transit", "cycling"]] = Field(default_factory=lambda: ["driving", "transit", "walking"], max_length=4)
     departure_at: datetime | None = None
+    journey_profile: Literal["general", "school_bus", "ambulance", "pedestrian", "delivery_fleet"] = "general"
 
     @model_validator(mode="after")
     def distinct_points(self):
@@ -52,6 +53,8 @@ class RoutePlanOut(BaseModel):
     routes: list[RouteOptionOut]
     data_freshness: dict[str, Any]
     warnings: list[str]
+    journey_profile: str = "general"
+    decision_intelligence: dict[str, Any] = Field(default_factory=dict)
 
 class TripOut(ORMModel):
     id: int
