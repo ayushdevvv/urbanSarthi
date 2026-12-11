@@ -1,0 +1,39 @@
+/* Compact page scale, full-height sidebar and breathing room beside it. Imported last. */
+@media (min-width: 801px) {
+  .authority-app .content, .citizen-app .citizen-content, .lp { zoom: .85; }
+  /* Leaflet maps stay at 1:1 so clicks and markers line up */
+  :is(.content, .citizen-content) .leaflet-container { zoom: 1.17647; }
+
+  .authority-app .content { padding: 20px 28px 40px !important; }
+  .citizen-app .citizen-content { padding: 20px 28px 40px !important; }
+  :is(.authority-app, .citizen-app) :is(.intro, .page-intro, .ops-page-head, .ul-page-head) { padding-inline: 0; }
+
+  .authority-app .topbar { min-height: 64px; height: 64px; padding-block: 8px; }
+  .authority-app .top-actions :is(button, .utility), .authority-app .topbar :is(.utility, .icon-btn) { min-height: 36px !important; height: 36px; }
+
+  /* Sidebar: every link visible without scrolling on a laptop screen */
+  .authority-app .sidebar { width: 240px; flex-basis: 240px; height: 100vh; height: 100dvh; min-height: 0; padding: 16px 14px 12px; }
+  .authority-app .main { width: calc(100% - 240px); }
+  .authority-app .sidebar > .brand { padding: 0 6px 16px; }
+  .authority-app .sidebar .nav-area { padding-bottom: 4px; }
+  .authority-app .sidebar .nav-area section { margin-bottom: 10px; }
+  .authority-app .sidebar .nav-label { margin-bottom: 4px; }
+  .authority-app .sidebar .nav-item { min-height: 36px; padding-block: 7px; margin: 1px 0; }
+  .authority-app .switch { min-height: 36px; margin-top: 8px; }
+}
+
+/* Citizen header: keep all six links visible on laptop widths */
+@media (min-width: 801px) and (max-width: 1500px) {
+  .citizen-app .citizen-header { gap: 10px; padding-inline: 14px; }
+  .citizen-app .citizen-header .brand-wordmark small { display: none; }
+  .citizen-app .citizen-nav { gap: 2px; }
+  .citizen-app .citizen-nav-item { padding-inline: 8px; gap: 5px; font-size: 12px; white-space: nowrap; }
+  .citizen-app .citizen-header .utility { padding-inline: 10px; }
+  .citizen-app .citizen-header .utility:nth-of-type(3) { font-size: 0; }
+}
+
+/* Phones: keep cards off the screen edges */
+@media (max-width: 800px) {
+  .authority-app .content, .citizen-app .citizen-content { padding: 14px 12px 32px !important; }
+  :is(.authority-app, .citizen-app) :is(.intro, .page-intro, .ops-page-head, .ul-page-head) { padding-inline: 0; }
+}

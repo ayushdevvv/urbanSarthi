@@ -171,7 +171,7 @@ export default function AgentPage({ adminMode = false }) {
 
   const mapRouteOptions = (routeResult?.routes || []).map((r, idx) => ({
     id: r.id,
-    color: r.recommended ? '#82a94f' : idx === 1 ? '#5d91c7' : '#9b74b8',
+    color: r.recommended ? '#2a6f5a' : idx === 1 ? '#5d91c7' : '#9b74b8',
     coordinates: (r.geometry?.coordinates || []).map((pt) => ({ lat: pt[1], lng: pt[0] })),
     selected: r.recommended,
   }));
@@ -358,7 +358,7 @@ export default function AgentPage({ adminMode = false }) {
           {/* Executive Summary */}
           <div className="agent-summary-panel">
             <div className="summary-heading">
-              <Sparkles size={18} color="#82a94f" />
+              <Sparkles size={18} color="#2a6f5a" />
               <span>Agent Analysis & Intelligence Brief</span>
             </div>
             <div className="summary-markdown-content">{agentResult.summary}</div>
@@ -475,7 +475,7 @@ export default function AgentPage({ adminMode = false }) {
             <div className="tool-result-panel">
               <div className="panel-title-bar">
                 <h3>
-                  <Activity size={17} color="#8fac4e" />
+                  <Activity size={17} color="#2a6f5a" />
                   <span>Traffic Corridor Dynamics · {trafficResult.city || selectedCity.name}</span>
                 </h3>
                 <span className="status-pill">{trafficResult.data_mode_label}</span>
@@ -637,7 +637,7 @@ export default function AgentPage({ adminMode = false }) {
               onClick={() => setShowTrace(!showTrace)}
             >
               <div className="trace-title">
-                <Brain size={18} color="#8fac4e" />
+                <Brain size={18} color="#2a6f5a" />
                 <span>Agent Execution Chain & Tool Selection Trace</span>
                 <span className="status-pill">{agentResult.tools_called?.length} tools invoked</span>
               </div>

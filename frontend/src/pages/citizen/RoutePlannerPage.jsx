@@ -13,7 +13,7 @@ const formatDuration = (seconds) => seconds == null ? '—' : seconds >= 3600 ? 
 const formatDistance = (meters) => meters == null ? '—' : meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`;
 const formatCO2 = (grams) => grams == null || !Number.isFinite(Number(grams)) ? 'Not available' : Number(grams) >= 1000 ? `${(Number(grams) / 1000).toFixed(2)} kg` : `${Math.round(Number(grams))} g`;
 
-const routePalette = ['#26764f', '#8b9f4e', '#b17b3d', '#497d78', '#806c98'];
+const routePalette = ['#26764f', '#2a6f5a', '#b17b3d', '#497d78', '#806c98'];
 const routeIdentity = (route) => route?.id ?? `${route?.mode}-${route?.label}`;
 let geocodeQueue = Promise.resolve();
 function queueGeocode(task) {

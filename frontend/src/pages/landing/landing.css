@@ -1,5 +1,5 @@
-.lp { --g:#123f32; --g2:#0e352a; --on:#fff; --bg:#f4f7f2; --card:#ffffff; --soft:#f2f7f1; --line:#e1e9e0; --ink:#12382e; --mut:#71847a; --acc:#c5ee72; }
-.lp.dark { --g:#c5ee72; --g2:#b3dd60; --on:#12382e; --bg:#071d18; --card:#102a23; --soft:#15372d; --line:#25493c; --ink:#ecf5ed; --mut:#a1b7aa; }
+.lp { --g:#123f32; --g2:#0e352a; --on:#fff; --bg:#f3f4f6; --card:#ffffff; --soft:#f3f4f5; --line:#e1e4e8; --ink:#12382e; --mut:#71847a; --acc:#c6cdd7; }
+.lp.dark { --g:#c6cdd7; --g2:#b1bbc9; --on:#12382e; --bg:#071d18; --card:#102a23; --soft:#15372d; --line:#25493c; --ink:#eff0f2; --mut:#c1c9d4; }
 
 .lp { background: var(--card); color: var(--ink); font-family: 'DM Sans', ui-sans-serif, system-ui, sans-serif; font-size: 17.5px; overflow-x: hidden; }
 .lp * { box-sizing: border-box; }
@@ -32,8 +32,8 @@
 .lp-btn-primary:hover { background: var(--g2); border-color: var(--g2); }
 .lp-btn-outline { background: var(--card); color: var(--g); border-color: var(--g); }
 .lp-btn-outline:hover { background: var(--soft); }
-.lp-btn-white { background: #c5ee72; color: #123f32; border-color: #c5ee72; }
-.lp-btn-white:hover { background: #d4f493; }
+.lp-btn-white { background: #c6cdd7; color: #123f32; border-color: #c6cdd7; }
+.lp-btn-white:hover { background: #dbdfe6; }
 
 
 .lp-hero { position: relative; padding: 130px 40px 0; background: linear-gradient(180deg, var(--bg) 0%, var(--card) 78%); overflow: hidden; }
@@ -104,9 +104,9 @@
 .lp-cta { padding: 90px 40px; background: linear-gradient(135deg,#123f32,#0e352a); text-align: center; }
 .lp-cta-inner { max-width: 720px; margin: 0 auto; }
 .lp-cta h2 { font-size: clamp(30px, 4vw, 48px); letter-spacing: -1.4px; color: #fff; font-weight: 800; }
-.lp-cta p { margin: 16px 0 32px; font-size: 20px; color: #dcebd9; }
+.lp-cta p { margin: 16px 0 32px; font-size: 20px; color: #dfe1e5; }
 
-.lp-footer { background: #0b2922; color: #a1b7aa; padding: 26px 40px; }
+.lp-footer { background: #0b2922; color: #c1c9d4; padding: 26px 40px; }
 .lp-footer-inner { max-width: 1280px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; font-size: 15.5px; }
 .lp-footer-brand { display: inline-flex; align-items: center; gap: 10px; color: #fff; font-weight: 700; }
 

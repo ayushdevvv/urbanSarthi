@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowRight, Bus, Clock, MapPin, Navigation, RefreshCw, T
 import PageIntro from '../../components/shared/PageIntro.jsx';
 import { EmptyState, ErrorNotice } from '../../components/shared/Toast.jsx';
 import useApiResource from '../../hooks/useApiResource.js';
+import usePlaceSuggestions from '../../hooks/usePlaceSuggestions.js';
 import { api, endpoints } from '../../services/api/client.js';
 import CityMap, { getLocationCoordinates } from '../../components/maps/CityMap.jsx';
 import { useApp } from '../../context/AppContext.jsx';

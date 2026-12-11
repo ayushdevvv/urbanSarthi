@@ -32,7 +32,7 @@
   height: 48px;
   border-radius: 12px;
   background: linear-gradient(135deg, #143f35 0%, #296859 100%);
-  color: #b7e86a;
+  color: #bec6d2;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -135,7 +135,7 @@
 .agent-search-input:focus {
   border-color: var(--accent);
   background: var(--surface);
-  box-shadow: 0 0 0 3px rgba(183, 232, 106, 0.25);
+  box-shadow: 0 0 0 3px rgba(190,198,210, 0.25);
 }
 
 .agent-submit-btn {
@@ -187,7 +187,7 @@
 
 .sample-chip:hover {
   background: var(--surface);
-  border-color: #9ec65c;
+  border-color: #a1adbe;
   color: var(--green);
   transform: translateY(-1px);
 }
@@ -243,7 +243,7 @@
 
 .icon-utility-btn:hover {
   background: var(--surface);
-  border-color: #9ec65c;
+  border-color: #a1adbe;
 }
 
 .mode-toggle-group {
@@ -634,16 +634,16 @@
 }
 
 .route-card.is-recommended {
-  border-color: #82a94f;
-  background: rgba(130, 169, 79, 0.06);
-  box-shadow: 0 4px 16px rgba(130, 169, 79, 0.12);
+  border-color: #2a6f5a;
+  background: rgba(42,111,90, 0.06);
+  box-shadow: 0 4px 16px rgba(42,111,90, 0.12);
 }
 
 .route-badge-recommended {
   position: absolute;
   top: 12px;
   right: 14px;
-  background: #82a94f;
+  background: #2a6f5a;
   color: #fff;
   padding: 4px 10px;
   border-radius: 12px;

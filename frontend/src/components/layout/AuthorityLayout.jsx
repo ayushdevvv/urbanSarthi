@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, Bell, Bot, Camera, ChevronRight, House, Leaf, Menu, Moon, RadioTower, Sun, Wind, Network } from 'lucide-react';
+import { Activity, Bell, Bot, Camera, House, Leaf, Menu, Moon, RadioTower, Sun, Wind, Network } from 'lucide-react';
 import { useApp } from '../../context/AppContext.jsx';
 import BrandMark from '../shared/BrandMark.jsx';
 import FloatingAgentWidget from '../shared/FloatingAgentWidget.jsx';
@@ -55,8 +55,6 @@ export default function AuthorityLayout() {
           <Icon size={17} strokeWidth={1.8} /><span>{label}</span>
         </NavLink>)}
       </section>)}</nav>
-      <div className="sidebar-monitor-note"><span className="sidebar-monitor-icon"><Wind size={16}/></span><div><b>City monitoring</b><small>Traffic · air quality · field network</small></div></div>
-      <div className="profile"><div className="avatar"><img src="/urbansaarthi-logo.png" alt="" aria-hidden="true" /></div><div><b>UrbanSaarthi</b><small>Air quality & traffic operations</small></div><ChevronRight size={17}/></div>
       <button className="switch" onClick={() => navigate('/')}>← Switch portal</button>
     </aside>
     <main className="main"><header className="topbar">

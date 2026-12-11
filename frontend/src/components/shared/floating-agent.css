@@ -23,7 +23,7 @@
   padding: 10px 16px;
   border-radius: 20px;
   box-shadow: 0 8px 26px rgba(0, 0, 0, 0.12);
-  border: 1px solid var(--border, #e0e4dc);
+  border: 1px solid var(--border, #dcdfe4);
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
@@ -44,8 +44,8 @@
   height: 56px;
   border-radius: 50%;
   background: linear-gradient(135deg, #143f35 0%, #2b705e 100%);
-  color: #b7e86a;
-  border: 2px solid rgba(183, 232, 106, 0.5);
+  color: #bec6d2;
+  border: 2px solid rgba(190,198,210, 0.5);
   box-shadow: 0 8px 24px rgba(20, 63, 53, 0.35);
   display: flex;
   align-items: center;
@@ -86,7 +86,7 @@
   max-height: calc(100vh - 100px);
   background: var(--surface, #fff);
   color: var(--text, #173a33);
-  border: 1px solid var(--border, #e0e4dc);
+  border: 1px solid var(--border, #dcdfe4);
   border-radius: 20px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.22);
   display: flex;
@@ -97,8 +97,8 @@
 
 .agent-drawer-header {
   padding: 16px 20px;
-  background: var(--surface2, #f0f3ec);
-  border-bottom: 1px solid var(--border, #e0e4dc);
+  background: var(--surface2, #eeeff1);
+  border-bottom: 1px solid var(--border, #dcdfe4);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -115,7 +115,7 @@
   height: 36px;
   border-radius: 10px;
   background: #143f35;
-  color: #b7e86a;
+  color: #bec6d2;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -162,7 +162,7 @@
 /* Tab Bar */
 .agent-drawer-tabs {
   display: flex;
-  border-bottom: 1px solid var(--border, #e0e4dc);
+  border-bottom: 1px solid var(--border, #dcdfe4);
   background: var(--surface, #fff);
   padding: 0 12px;
 }
@@ -238,9 +238,9 @@
 }
 
 .chat-msg.agent .chat-bubble {
-  background: var(--surface2, #f0f3ec);
+  background: var(--surface2, #eeeff1);
   color: var(--text, #173a33);
-  border: 1px solid var(--border, #e0e4dc);
+  border: 1px solid var(--border, #dcdfe4);
   border-bottom-left-radius: 4px;
 }
 
@@ -257,7 +257,7 @@
   align-items: center;
   gap: 5px;
   background: var(--surface, #fff);
-  border: 1px solid var(--border, #e0e4dc);
+  border: 1px solid var(--border, #dcdfe4);
   padding: 4px 8px;
   border-radius: 6px;
   font-size: 10px;
@@ -291,8 +291,8 @@
 .widget-form-group textarea {
   padding: 9px 12px;
   border-radius: 8px;
-  border: 1px solid var(--border, #e0e4dc);
-  background: var(--surface2, #f0f3ec);
+  border: 1px solid var(--border, #dcdfe4);
+  background: var(--surface2, #eeeff1);
   color: var(--text, #173a33);
   font-size: 12px;
   outline: none;
@@ -300,7 +300,7 @@
 
 .widget-form-group input:focus,
 .widget-form-group textarea:focus {
-  border-color: #9ec65c;
+  border-color: #a1adbe;
   background: var(--surface, #fff);
 }
 
@@ -326,8 +326,8 @@
 
 /* Authority Triage Cards in Widget */
 .triage-incident-card {
-  background: var(--surface2, #f0f3ec);
-  border: 1px solid var(--border, #e0e4dc);
+  background: var(--surface2, #eeeff1);
+  border: 1px solid var(--border, #dcdfe4);
   border-radius: 10px;
   padding: 12px;
   display: flex;
@@ -367,7 +367,7 @@
 }
 
 .triage-severity-pill.low {
-  background: #e6f7eb;
+  background: #edeef0;
   color: #3b875b;
 }
 
@@ -386,7 +386,7 @@
 .triage-action-btn {
   padding: 4px 8px;
   border-radius: 6px;
-  border: 1px solid var(--border, #e0e4dc);
+  border: 1px solid var(--border, #dcdfe4);
   background: var(--surface, #fff);
   font-size: 10px;
   font-weight: 600;
@@ -407,7 +407,7 @@
 .agent-drawer-footer {
   padding: 12px 16px;
   background: var(--surface, #fff);
-  border-top: 1px solid var(--border, #e0e4dc);
+  border-top: 1px solid var(--border, #dcdfe4);
   display: flex;
   gap: 8px;
   align-items: center;
@@ -417,15 +417,15 @@
   flex: 1;
   padding: 10px 14px;
   border-radius: 10px;
-  border: 1px solid var(--border, #e0e4dc);
-  background: var(--surface2, #f0f3ec);
+  border: 1px solid var(--border, #dcdfe4);
+  background: var(--surface2, #eeeff1);
   color: var(--text, #173a33);
   font-size: 13px;
   outline: none;
 }
 
 .drawer-input:focus {
-  border-color: #9ec65c;
+  border-color: #a1adbe;
   background: var(--surface, #fff);
 }
 
@@ -463,8 +463,8 @@
 .drawer-chip {
   padding: 5px 10px;
   border-radius: 14px;
-  border: 1px solid var(--border, #e0e4dc);
-  background: var(--surface2, #f0f3ec);
+  border: 1px solid var(--border, #dcdfe4);
+  background: var(--surface2, #eeeff1);
   font-size: 11px;
   color: var(--text, #173a33);
   cursor: pointer;
@@ -472,7 +472,7 @@
 }
 
 .drawer-chip:hover {
-  border-color: #9ec65c;
+  border-color: #a1adbe;
   background: var(--surface, #fff);
 }
 

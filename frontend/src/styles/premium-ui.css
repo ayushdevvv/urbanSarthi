@@ -25,7 +25,7 @@ button, input, select, textarea { font-size: inherit; }
 .authority-app .nav-item { min-height: 46px; gap: 13px; padding: 12px 12px; border-radius: 12px; font-size: 13px; font-weight: 600; }
 .authority-app .nav-item svg { width: 18px; height: 18px; }
 .authority-app .nav-item.active { background: rgba(255,255,255,.12); box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
-.authority-app .sidebar-monitor-note { padding: 13px 11px; border: 1px solid rgba(216,239,222,.13); border-radius: 14px; background: rgba(255,255,255,.055); }
+.authority-app .sidebar-monitor-note { padding: 13px 11px; border: 1px solid rgba(224,227,231,.13); border-radius: 14px; background: rgba(255,255,255,.055); }
 .authority-app .sidebar-monitor-note b { font-size: 12px; }
 .authority-app .sidebar-monitor-note small { font-size: 10px; line-height: 1.5; }
 .authority-app .profile { padding: 18px 4px 16px; }

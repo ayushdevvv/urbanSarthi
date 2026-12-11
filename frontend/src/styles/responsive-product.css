@@ -25,17 +25,17 @@ img, svg, canvas, video { max-width: 100%; }
 .ul-lab .ul-primary-button, .ta-primary-action, .ta-secondary-action { min-height: 44px; }
 
 /* Traffic Lab light/dark surfaces are intentionally scoped so no other workspace changes. */
-.dark-theme .main:has(.ul-lab) { background: #0d1913; color: #e7f0e7; }
-.dark-theme .main:has(.ul-lab) .topbar { background: #14231a; border-color: #2c4434; color: #e7f0e7; }
-.dark-theme .main:has(.ul-lab) .crumb h1 { color: #e7f0e7; }
-.dark-theme .main:has(.ul-lab) .crumb small { color: #a3b6a5; }
+.dark-theme .main:has(.ul-lab) { background: #0d1913; color: #e9ebee; }
+.dark-theme .main:has(.ul-lab) .topbar { background: #14231a; border-color: #2c4434; color: #e9ebee; }
+.dark-theme .main:has(.ul-lab) .crumb h1 { color: #e9ebee; }
+.dark-theme .main:has(.ul-lab) .crumb small { color: #c2cad4; }
 .dark-theme .main:has(.ul-lab) .topbar .utility,
-.dark-theme .main:has(.ul-lab) .topbar .icon-btn { background: #1c3023; border-color: #38543e; color: #e1eddf; }
+.dark-theme .main:has(.ul-lab) .topbar .icon-btn { background: #1c3023; border-color: #38543e; color: #e3e6e9; }
 .dark-theme .main:has(.ul-lab) .content { background: #0d1913; }
 .dark-theme .ul-lab {
   color-scheme: dark;
   --ul-bg: #0d1913; --ul-panel: #16251b; --ul-panel2: #1c3023; --ul-border: #304b37;
-  --ul-text: #e8f1e5; --ul-muted: #a8b9a6; --ul-dim: #879b86; --ul-blue: #b9e58a; --ul-green: #b9e58a; --ul-red: #ff9b8e;
+  --ul-text: #e9ebed; --ul-muted: #c5cdd7; --ul-dim: #879b86; --ul-blue: #cfd5dd; --ul-green: #cfd5dd; --ul-red: #ff9b8e;
   color: var(--ul-text); background: transparent;
 }
 .dark-theme .ul-lab .ul-page-head { border-color: var(--ul-border); }
@@ -50,37 +50,37 @@ img, svg, canvas, video { max-width: 100%; }
 .dark-theme .ul-lab .ul-head-status b, .dark-theme .ul-lab .ul-status-item b { color: var(--ul-text); }
 .dark-theme .ul-lab .ul-tabs { background: #101d15; border-color: var(--ul-border); }
 .dark-theme .ul-lab .ul-tabs button { color: var(--ul-muted); }
-.dark-theme .ul-lab .ul-tabs button.active { background: #2a4230; border-color: #52744d; color: #f2f8ec; }
-.dark-theme .ul-lab .ul-dropzone { background: radial-gradient(ellipse at 50% 20%, #28462d88, transparent 60%), #101d15; border-color: #526e49; }
-.dark-theme .ul-lab .ul-dropzone > b, .dark-theme .ul-lab .ul-empty-evidence > b { color: #e7f1e2; }
+.dark-theme .ul-lab .ul-tabs button.active { background: #2a4230; border-color: #2a6f5a; color: #f0f2f4; }
+.dark-theme .ul-lab .ul-dropzone { background: radial-gradient(ellipse at 50% 20%, #28462d88, transparent 60%), #101d15; border-color: #2a6f5a; }
+.dark-theme .ul-lab .ul-dropzone > b, .dark-theme .ul-lab .ul-empty-evidence > b { color: #e7e9ec; }
 .dark-theme .ul-lab .ul-dropzone > p, .dark-theme .ul-lab .ul-empty-evidence > p { color: var(--ul-muted); }
-.dark-theme .ul-lab .ul-upload-icon { background: #263d2b; border-color: #496445; color: #c5e99a; }
-.dark-theme .ul-lab .ul-secondary-button, .dark-theme .ul-lab .ul-text-button { background: #213528; border-color: #496247; color: #e4efdf; }
-.dark-theme .ul-lab .ul-control > span { color: #d4e4d0; }
+.dark-theme .ul-lab .ul-upload-icon { background: #263d2b; border-color: #496445; color: #dbdfe6; }
+.dark-theme .ul-lab .ul-secondary-button, .dark-theme .ul-lab .ul-text-button { background: #213528; border-color: #496247; color: #e4e7ea; }
+.dark-theme .ul-lab .ul-control > span { color: #d6d9de; }
 .dark-theme .ul-lab .ul-control select, .dark-theme .ul-lab .ul-control textarea,
-.dark-theme .ul-lab .ul-calibration-details textarea, .dark-theme .ul-lab .ul-distance-assumption input { background: #101d15; border-color: #3c5941; color: #e8f1e5; color-scheme: dark; }
-.dark-theme .ul-lab .ul-control small, .dark-theme .ul-lab .ul-setup-hint { color: #a1b39f; }
+.dark-theme .ul-lab .ul-calibration-details textarea, .dark-theme .ul-lab .ul-distance-assumption input { background: #101d15; border-color: #3c5941; color: #e9ebed; color-scheme: dark; }
+.dark-theme .ul-lab .ul-control small, .dark-theme .ul-lab .ul-setup-hint { color: #bec6d2; }
 .dark-theme .ul-lab .ul-image-note, .dark-theme .ul-lab .ul-file-meta,
 .dark-theme .ul-lab .ul-report-status, .dark-theme .ul-lab .ul-metric-card,
 .dark-theme .ul-lab .ul-calibration-details, .dark-theme .ul-lab .ul-disclaimer {
-  background: #1a2d20; border-color: #354f3a; color: #d8e6d3;
+  background: #1a2d20; border-color: #354f3a; color: #d8dce1;
 }
-.dark-theme .ul-lab .ul-report-status b, .dark-theme .ul-lab .ul-metric-card strong { color: #edf5e8; }
+.dark-theme .ul-lab .ul-report-status b, .dark-theme .ul-lab .ul-metric-card strong { color: #edeef0; }
 .dark-theme .ul-lab .ul-report-status small, .dark-theme .ul-lab .ul-metric-card span,
 .dark-theme .ul-lab .ul-metric-card small, .dark-theme .ul-lab .ul-report-foot,
-.dark-theme .ul-lab .ul-class-row { color: #a8b9a6; }
+.dark-theme .ul-lab .ul-class-row { color: #c5cdd7; }
 .dark-theme .ul-lab .ul-class-track { background: #2b4030; }
-.dark-theme .ul-lab .ul-agent-handoff h2 { color: #e7f1e2; }
-.dark-theme .ul-lab .ul-agent-handoff p { color: #a8b9a6; }
-.dark-theme .ul-lab .ul-handoff-points span { background: #213528; border-color: #3b573f; color: #cfe4c4; }
+.dark-theme .ul-lab .ul-agent-handoff h2 { color: #e7e9ec; }
+.dark-theme .ul-lab .ul-agent-handoff p { color: #c5cdd7; }
+.dark-theme .ul-lab .ul-handoff-points span { background: #213528; border-color: #3b573f; color: #cfd3d9; }
 .dark-theme .ul-lab .ul-lab-footer { border-color: var(--ul-border); color: #9bae9a; }
 .dark-theme .ul-lab .ul-inline-error { background: #3a2420; border-color: #68423a; color: #ffc0b1; }
 
 /* Theme parity for city simulation, digital twin and AQI panels. */
 .dark-theme .traffic-scenario-page .traffic-trained-label,
-.dark-theme .traffic-scenario-page .metric-icon { background: #293b2b; color: #bddc9b; }
+.dark-theme .traffic-scenario-page .metric-icon { background: #293b2b; color: #d3d9e1; }
 .dark-theme .traffic-scenario-page .traffic-provider-strip,
-.dark-theme .traffic-scenario-page .traffic-scenario-note { background: #1d3024; color: #c7d8c3; border-color: #314a37; }
+.dark-theme .traffic-scenario-page .traffic-scenario-note { background: #1d3024; color: #c8cdd3; border-color: #314a37; }
 .dark-theme .traffic-scenario-page .traffic-scenario-kpis > div { background: #14241a; border-color: #304737; }
 .dark-theme .traffic-scenario-page .traffic-road-row { border-color: #304737; }
 .dark-theme .digital-twin-page .plan, .dark-theme .digital-twin-page .preview,

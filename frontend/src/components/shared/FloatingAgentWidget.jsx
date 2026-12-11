@@ -212,7 +212,7 @@ export default function FloatingAgentWidget({ mode = 'citizen' }) {
       {!isOpen && (
         <div className="floating-trigger-container" onClick={() => setIsOpen(true)}>
           <div className="floating-greeting-bubble">
-            <Sparkles size={14} color={isAuthority ? '#72c3fc' : '#8fac4e'} />
+            <Sparkles size={14} color={isAuthority ? '#72c3fc' : '#2a6f5a'} />
             <span>
               {isAuthority
                 ? '🛡️ Authority AI Operator Assistant · Ready'
@@ -238,7 +238,7 @@ export default function FloatingAgentWidget({ mode = 'citizen' }) {
               <div className="drawer-header-titles">
                 <b>{isAuthority ? 'Traffic & Air Assistant' : 'Traffic & Air Assistant'}</b>
                 <small>
-                  <Sparkles size={10} color={isAuthority ? '#72c3fc' : '#8fac4e'} />
+                  <Sparkles size={10} color={isAuthority ? '#72c3fc' : '#2a6f5a'} />
                   {isAuthority ? 'Traffic Operations & Incident Triage' : 'Clean Travel & Hazard Reporting'}
                 </small>
               </div>
@@ -343,7 +343,7 @@ export default function FloatingAgentWidget({ mode = 'citizen' }) {
                     <p style={{ fontSize: '12px', color: 'var(--muted)', margin: '6px 0 12px' }}>
                       Your reference tracking ID:
                     </p>
-                    <div style={{ display: 'inline-block', padding: '6px 14px', background: 'var(--surface)', border: '1px solid #9ec65c', borderRadius: '8px', fontWeight: 800, fontSize: '15px' }}>
+                    <div style={{ display: 'inline-block', padding: '6px 14px', background: 'var(--surface)', border: '1px solid #a1adbe', borderRadius: '8px', fontWeight: 800, fontSize: '15px' }}>
                       {reportedRefId}
                     </div>
                     <p style={{ fontSize: '11px', color: 'var(--muted)', marginTop: '12px' }}>
@@ -450,7 +450,7 @@ export default function FloatingAgentWidget({ mode = 'citizen' }) {
                               fontSize: '10px',
                               background:
                                 trackResult.status === 'resolved'
-                                  ? '#e6f7eb'
+                                  ? '#edeef0'
                                   : trackResult.status === 'verified'
                                   ? '#e3f2fd'
                                   : '#fff3e0',
