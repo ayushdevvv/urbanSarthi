@@ -10,6 +10,7 @@ import AnalyticsPage from './pages/authority/AnalyticsPage.jsx';
 import AirQualityOverviewPage from './pages/authority/AirQualityOverviewPage.jsx';
 import CarbonImpactPage from './pages/authority/CarbonImpactPage.jsx';
 import IotNetworkPage from './pages/authority/IotNetworkPage.jsx';
+import FieldLivePage from "./pages/authority/FieldLivePage.jsx";
 import DataSourcesPage from './pages/authority/DataSourcesPage.jsx';
 import SettingsPage from './pages/authority/SettingsPage.jsx';
 import TrafficVisionPage from './pages/citizen/TrafficVisionPage.jsx';
@@ -57,7 +58,9 @@ export default function App() {
         <Route path="signals" element={<Navigate to="/authority/digital-twin" replace />} />
         <Route path="traffic-lab" element={<TrafficVisionPage />} />
         <Route path="traffic-agent" element={<TrafficAgentPage />} />
-        <Route path="iot" element={<IotNetworkPage />} />
+        <Route path="iot" element={<FieldLivePage />} />
+        <Route path="iot/:section" element={<FieldLivePage />} />
+        <Route path="iot-advanced" element={<IotNetworkPage />} />
         <Route path="aqi" element={<Navigate to="/authority/air-intelligence" replace />} />
         <Route path="analytics" element={<AnalyticsPage />} />
         <Route path="sources" element={<DataSourcesPage />} />
