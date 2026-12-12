@@ -15,3 +15,93 @@
 @media(max-width:720px){.mobile-network-hero{grid-template-columns:1fr;padding:18px;min-height:0}.mobile-network-orbit{height:155px;transform:scale(.72);margin:-8px 0}.mobile-network-copy h2{font-size:29px;margin-top:13px}.mobile-network-copy p{font-size:11px}.mobile-hero-meta{gap:9px}.mobile-intelligence-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.mobile-intelligence-kpis article{padding:12px}.mobile-intelligence-kpis strong{font-size:22px}.mobile-intelligence-tabs{margin:0 -2px}.mobile-intelligence-tabs button{padding:9px 10px;font-size:10px}.mobile-section-head{align-items:flex-start;flex-direction:column}.mobile-section-head .monitor-primary,.mobile-section-head .monitor-button{align-self:stretch}.mobile-fleet-map,.mobile-air-map{height:320px}.mobile-protocol-grid{grid-template-columns:1fr;padding:12px 14px}.mobile-protocol-url{align-items:flex-start;flex-wrap:wrap;margin:0 12px}.mobile-protocol-url code{flex-basis:calc(100% - 55px)}.mobile-form-grid{grid-template-columns:1fr;padding:13px}.mobile-form-grid .span-2{grid-column:auto}.mobile-form-actions{flex-wrap:wrap}.mobile-form-actions button{flex:1}.mobile-secret-row{flex-wrap:wrap}.mobile-secret-row>code{flex-basis:100%}.mobile-bounds-grid{grid-template-columns:1fr 1fr;padding:12px}.mobile-coverage-summary{align-items:flex-start;flex-direction:column;gap:5px;padding:10px 12px}.mobile-task-list{grid-template-columns:1fr;padding:10px}.mobile-intelligence-footer{flex-direction:column;gap:3px}.mobile-task-actions button{flex:1}.mobile-device-protocol .monitor-panel-heading{flex-direction:column}.mobile-protocol-url button{margin-left:auto}}
 @media(prefers-reduced-motion:reduce){.mobile-tab-content{animation:none}}
 .mobile-calibrate-link{border:0;background:transparent;color:#2a6f5a;font:800 8px 'DM Sans',sans-serif;padding:2px 0;cursor:pointer;text-align:right}.mobile-calibration-panel{margin-top:13px;border-color:#d4d8de}.mobile-calibration-panel .monitor-panel-heading>button{flex:none}.mobile-operator-key{display:flex;align-items:flex-end;gap:12px;margin:0 0 11px;padding:12px 14px;border:1px solid var(--border);border-radius:11px;background:var(--surface)}.mobile-operator-key label{display:grid;gap:5px;min-width:220px;font-size:9px;font-weight:800;color:var(--muted)}.mobile-operator-key input{padding:9px 11px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font:600 10px 'DM Sans',sans-serif}.mobile-operator-key>span{padding-bottom:9px;font-size:9px;color:var(--muted)}@media(max-width:720px){.mobile-operator-key{align-items:stretch;flex-direction:column}.mobile-operator-key label{min-width:0}.mobile-operator-key>span{padding:0}}
+
+
+/* UrbanSaarthi field network: readable typography, full-width map and detailed sensor cards. */
+.mobile-intelligence-page { gap: 18px; }
+.mobile-network-copy p { font-size: 14px; }
+.mobile-hero-meta { font-size: 12px; }
+.mobile-intelligence-kpis small { font-size: 12px; }
+.mobile-intelligence-kpis em { font-size: 11px; }
+.mobile-intelligence-tabs button { font-size: 13px; padding: 12px 15px; }
+.mobile-section-head p { font-size: 13px; }
+.mobile-section-head h3 { font-size: 21px; }
+.mobile-fleet-grid { grid-template-columns: minmax(0, 1fr); }
+.mobile-fleet-map, .mobile-air-map { height: min(64vh, 560px); min-height: 430px; }
+.mobile-map-panel .monitor-panel-heading h3, .mobile-vehicle-panel .monitor-panel-heading h3 { font-size: 19px; }
+.mobile-vehicle-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; padding: 15px; }
+.mobile-vehicle-card { min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 8px 22px #173b3308; }
+.mobile-vehicle-card > header { display: grid; grid-template-columns: 38px minmax(0,1fr) auto; align-items: center; gap: 11px; }
+.mobile-vehicle-card .mobile-vehicle-icon { width: 36px; height: 36px; }
+.mobile-vehicle-meta { gap: 5px; }
+.mobile-vehicle-meta b { font-size: 14px; }
+.mobile-vehicle-meta small { font-size: 11px; line-height: 1.45; }
+.mobile-vehicle-state { display: grid; justify-items: end; gap: 6px; }
+.mobile-vehicle-state em { padding: 5px 9px; border-radius: 99px; font-size: 10px; font-style: normal; font-weight: 850; text-transform: uppercase; background: #e8f1eb; color: #286b4d; }
+.mobile-vehicle-state em.offline { background: #f5ece7; color: #9a6044; }
+.mobile-vehicle-state small { font-size: 10px; color: var(--muted); }
+.mobile-vehicle-readings { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; margin-top: 15px; }
+.mobile-vehicle-readings > div { display: grid; gap: 4px; min-width: 0; padding: 10px 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface2); }
+.mobile-vehicle-readings small { font-size: 10px; font-weight: 750; color: var(--muted); }
+.mobile-vehicle-readings b { font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+.mobile-vehicle-readings .primary-reading { background: #f2f5f4; border-color: #d9e3dc; }
+.mobile-vehicle-readings .primary-reading strong { font: 800 22px/1.1 Manrope, sans-serif; color: #245b43; letter-spacing: -.5px; }
+.mobile-vehicle-readings .primary-reading span { font-size: 10px; color: var(--muted); }
+.mobile-vehicle-card > footer { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 16px; margin-top: 13px; padding-top: 12px; border-top: 1px solid var(--border); color: var(--muted); font-size: 11px; }
+.mobile-vehicle-card > footer span { display: inline-flex; align-items: center; gap: 5px; }
+.mobile-calibrate-link { font-size: 11px; }
+.mobile-reading-flags { display: flex; gap: 7px; align-items: flex-start; margin-top: 10px; color: #956d3f; font-size: 11px; line-height: 1.5; }
+.mobile-credential-reveal { padding: 17px 18px; }
+.mobile-credential-reveal b { font-size: 14px; }
+.mobile-credential-reveal span { font-size: 12px; line-height: 1.5; }
+.mobile-claim-meta { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; margin: 14px 0 10px; }
+.mobile-claim-meta span { display: grid; gap: 5px; padding: 10px; border: 1px solid #d4d9df; border-radius: 9px; background: #fff; min-width: 0; }
+.mobile-claim-meta small { font-size: 10px; font-weight: 800; color: #728071; }
+.mobile-claim-meta b { font-size: 12px; color: #263c2e; overflow-wrap: anywhere; }
+.mobile-secret-row > code { font-size: 13px; padding: 11px; }
+.mobile-secret-row .monitor-button { font-size: 12px; }
+.mobile-claim-warning { margin: 8px 0 0; color: #8d6744; font-size: 11px; }
+.mobile-connect-content { gap: 16px; }
+.mobile-connect-steps { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.mobile-connect-steps article { display: flex; gap: 13px; align-items: flex-start; padding: 17px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.mobile-connect-steps article > span { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: #eaf0ec; color: #275c45; font-size: 12px; font-weight: 900; }
+.mobile-connect-steps b { display: block; color: var(--text); font: 750 15px Manrope,sans-serif; }
+.mobile-connect-steps p { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
+.mobile-connect-status { overflow: hidden; }
+.mobile-connect-status .mobile-protocol-url { margin-bottom: 14px; }
+.mobile-owner-setup { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 11px; padding: 0 16px 16px; }
+.mobile-owner-setup > div { display: grid; gap: 6px; padding: 13px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface2); min-width: 0; }
+.mobile-owner-setup small { font-size: 10px; font-weight: 850; color: var(--muted); }
+.mobile-owner-setup b { font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; color: var(--text); }
+.mobile-connection-result { display: grid; gap: 4px; margin: 0 16px 16px; padding: 12px 14px; border: 1px solid #cddfd2; border-radius: 10px; background: #f1f6f2; color: #245b43; }
+.mobile-connection-result.error { border-color: #ead3cb; background: #fbf3f0; color: #995b45; }
+.mobile-connection-result span { font-size: 11px; font-weight: 850; text-transform: uppercase; }
+.mobile-connection-result b { font-size: 13px; }
+.mobile-connection-result small { font-size: 11px; }
+.mobile-connect-activity { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 0 16px 16px; }
+.mobile-connect-activity strong { font: 800 22px Manrope,sans-serif; color: #286b4d; }
+.mobile-connect-activity span { font-size: 12px; color: var(--muted); }
+.mobile-connect-activity button { margin-left: auto; font-size: 12px; }
+.mobile-protocol-grid small, .mobile-protocol-grid code, .mobile-protocol-url code, .mobile-protocol-url button { font-size: 12px; }
+.mobile-soft-note, .mobile-map-note, .mobile-intelligence-footnote { font-size: 12px; line-height: 1.65; }
+.mobile-hotspot-row>div:nth-child(2) b, .mobile-gap-list b, .mobile-asset-list b { font-size: 12px; }
+.mobile-hotspot-row>div:nth-child(2) small, .mobile-gap-list small, .mobile-asset-list small { font-size: 11px; }
+.mobile-hotspot-value small, .mobile-coverage-summary span { font-size: 11px; }
+.mobile-form-grid label, .mobile-bounds-grid label, .mobile-operator-key label { font-size: 12px; }
+.mobile-form-grid input, .mobile-form-grid select, .mobile-bounds-grid input, .mobile-operator-key input { font-size: 13px; }
+.mobile-operator-key>span, .mobile-action-explainer p, .mobile-action-explainer>div:last-child small { font-size: 11px; }
+.mobile-task-card p, .mobile-task-evidence span, .mobile-task-card ul { font-size: 11px; }
+.mobile-task-top small, .mobile-task-actions button { font-size: 11px; }
+.mobile-intelligence-footer { font-size: 10px; }
+@media(max-width:1050px) { .mobile-vehicle-list { grid-template-columns: 1fr; } }
+@media(max-width:720px) {
+  .mobile-fleet-map, .mobile-air-map { height: 380px; min-height: 320px; }
+  .mobile-vehicle-list { padding: 10px; }
+  .mobile-vehicle-card { padding: 12px; }
+  .mobile-vehicle-card > header { grid-template-columns: 34px minmax(0,1fr); }
+  .mobile-vehicle-state { grid-column: 2; grid-row: 2; justify-items: start; display: flex; align-items: center; gap: 10px; }
+  .mobile-vehicle-readings { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .mobile-claim-meta, .mobile-connect-steps, .mobile-owner-setup { grid-template-columns: 1fr; }
+  .mobile-connect-activity { align-items: flex-start; flex-direction: column; }
+  .mobile-connect-activity button { margin-left: 0; }
+}

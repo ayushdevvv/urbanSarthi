@@ -35,7 +35,12 @@ def test_device_provisioning_batch_sync_duplicates_heatmap_and_sensitive_assets(
         },
     )
     assert provision.status_code == 201, provision.text
-    device_key = provision.json()["credentials"]["device_key"]
+    credentials = provision.json()["credentials"]
+    device_key = "a" * 64
+    claim = client.post("/api/v1/mobile-intelligence/devices/claim", json={
+        "device_id": "US_TEST_BUS_01", "claim_code": credentials["claim_code"], "device_key": device_key,
+    })
+    assert claim.status_code == 200, claim.text
     device_headers = {"X-Device-ID": "US_TEST_BUS_01", "X-Device-Key": device_key}
 
     now = datetime.now(timezone.utc)
@@ -57,6 +62,19 @@ def test_device_provisioning_batch_sync_duplicates_heatmap_and_sensitive_assets(
     assert body["offline_backfill_accepted"] == 1
     assert body["device"]["location"]["latitude"] == 26.8467
     assert body["device"]["latest_reading"]["pm25_ugm3"] == 100.0
+
+    # Authority fleet cards receive the latest accepted ESP32 sample fields.
+    fleet = client.get("/api/v1/mobile-intelligence/vehicles")
+    assert fleet.status_code == 200, fleet.text
+    fleet_device = next(item for item in fleet.json()["vehicles"] if item["device_id"] == "US_TEST_BUS_01")
+    latest = fleet_device["latest_reading"]
+    assert latest["pm25_ugm3"] == 100.0
+    assert latest["pm10_raw_ugm3"] >= 110.0
+    assert latest["speed_kmph"] == 18.0
+    assert latest["temperature_c"] == 29.1
+    assert latest["humidity_percent"] == 52.0
+    assert latest["sequence_number"] == 3
+    assert "device_key" not in fleet_device
 
     duplicate = client.post(
         "/api/v1/mobile-intelligence/telemetry/batch",
@@ -116,7 +134,10 @@ def test_device_credentials_required_and_device_key_is_rotatable(client, monkeyp
         json={"device_id": "US_ROTATE_01", "vehicle_id": "TEST-02"},
     )
     assert created.status_code == 201
-    old_key = created.json()["credentials"]["device_key"]
+    claim_code = created.json()["credentials"]["claim_code"]
+    old_key = "b" * 64
+    claim = client.post("/api/v1/mobile-intelligence/devices/claim", json={"device_id": "US_ROTATE_01", "claim_code": claim_code, "device_key": old_key})
+    assert claim.status_code == 200
     no_auth = client.post("/api/v1/mobile-intelligence/telemetry/batch", json={"readings": [_sample(1, datetime.now(timezone.utc))]})
     assert no_auth.status_code == 401
 
@@ -155,10 +176,12 @@ def test_measured_mobile_pm25_changes_cleanest_route_vs_fastest(client, monkeypa
         json={"device_id": "US_ROUTE_TEST", "vehicle_id": "TEST-ROUTE-01"},
     )
     assert device.status_code == 201, device.text
-    headers = {
-        "X-Device-ID": "US_ROUTE_TEST",
-        "X-Device-Key": device.json()["credentials"]["device_key"],
-    }
+    device_key = "c" * 64
+    claim = client.post("/api/v1/mobile-intelligence/devices/claim", json={
+        "device_id": "US_ROUTE_TEST", "claim_code": device.json()["credentials"]["claim_code"], "device_key": device_key,
+    })
+    assert claim.status_code == 200, claim.text
+    headers = {"X-Device-ID": "US_ROUTE_TEST", "X-Device-Key": device_key}
 
     # Three realistic, diverging mapped corridors share only their end points.
     corridors = [
@@ -251,3 +274,41 @@ def test_measured_mobile_pm25_changes_cleanest_route_vs_fastest(client, monkeypa
     assert ambulance.status_code == 200, ambulance.text
     assert ambulance.json()["routes"][0]["duration_seconds"] == 600
     assert ambulance.json()["decision_intelligence"]["ranking_preference"] == "fastest"
+
+
+def test_device_claim_is_one_time_and_retry_safe(client, monkeypatch):
+    monkeypatch.setattr(settings, "iot_admin_key", "admin-claim-test")
+    registered = client.post("/api/v1/mobile-intelligence/devices/provision", headers={"X-IoT-Admin-Key": "admin-claim-test"}, json={"device_id": "US_CLAIM_01", "vehicle_id": "BUS-CLAIM"})
+    assert registered.status_code == 201
+    creds = registered.json()["credentials"]
+    assert creds["setup_ap_ssid"].startswith("UrbanSaarthi-")
+    key = "d" * 64
+    body = {"device_id": "US_CLAIM_01", "claim_code": creds["claim_code"], "device_key": key}
+    first = client.post("/api/v1/mobile-intelligence/devices/claim", json=body)
+    retry = client.post("/api/v1/mobile-intelligence/devices/claim", json=body)
+    assert first.status_code == 200 and first.json()["state"] == "claimed"
+    assert retry.status_code == 200 and retry.json()["idempotent_retry"] is True
+    replay_with_other_key = client.post("/api/v1/mobile-intelligence/devices/claim", json={**body, "device_key": "e" * 64})
+    assert replay_with_other_key.status_code == 409
+    invalid = client.post("/api/v1/mobile-intelligence/devices/claim", json={**body, "claim_code": "x" * len(creds["claim_code"]), "device_key": "f" * 64})
+    assert invalid.status_code == 409
+
+
+def test_authority_can_rotate_claim_and_reenrol_a_lost_device_key(client, monkeypatch):
+    monkeypatch.setattr(settings, "iot_admin_key", "admin-rotate-claim")
+    admin = {"X-IoT-Admin-Key": "admin-rotate-claim"}
+    registered = client.post("/api/v1/mobile-intelligence/devices/provision", headers=admin, json={"device_id": "US_REENROL_01", "vehicle_id": "BUS-REENROL"})
+    assert registered.status_code == 201
+    first_key = "1" * 64
+    first_claim = registered.json()["credentials"]["claim_code"]
+    assert client.post("/api/v1/mobile-intelligence/devices/claim", json={"device_id": "US_REENROL_01", "claim_code": first_claim, "device_key": first_key}).status_code == 200
+
+    rotated = client.post("/api/v1/mobile-intelligence/devices/US_REENROL_01/rotate-claim", headers=admin)
+    assert rotated.status_code == 200
+    second_key = "2" * 64
+    old_upload = client.post("/api/v1/mobile-intelligence/telemetry/batch", headers={"X-Device-ID": "US_REENROL_01", "X-Device-Key": first_key}, json={"readings": [_sample(1, datetime.now(timezone.utc))]})
+    assert old_upload.status_code == 401
+    second_claim = client.post("/api/v1/mobile-intelligence/devices/claim", json={"device_id": "US_REENROL_01", "claim_code": rotated.json()["claim_code"], "device_key": second_key})
+    assert second_claim.status_code == 200
+    new_upload = client.post("/api/v1/mobile-intelligence/telemetry/batch", headers={"X-Device-ID": "US_REENROL_01", "X-Device-Key": second_key}, json={"readings": [_sample(1, datetime.now(timezone.utc))]})
+    assert new_upload.status_code == 202

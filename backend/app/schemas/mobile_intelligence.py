@@ -9,12 +9,21 @@ class DeviceProvisionIn(BaseModel):
     display_name: str = Field(default="Mobile air node", max_length=160)
     sensor_model: str = Field(default="PMS5003", max_length=80)
     sampling_interval_seconds: int = Field(default=5, ge=1, le=300)
+    setup_ap_ssid: str | None = Field(default=None, max_length=80)
+    claim_expires_in_hours: int = Field(default=168, ge=1, le=720)
     calibration_status: Literal["uncalibrated", "collocated", "reference_calibrated"] = "uncalibrated"
     pm25_slope: float = Field(default=1.0, ge=0.1, le=5.0)
     pm25_offset: float = Field(default=0.0, ge=-100, le=100)
     pm10_slope: float = Field(default=1.0, ge=0.1, le=5.0)
     pm10_offset: float = Field(default=0.0, ge=-100, le=100)
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+class DeviceClaimIn(BaseModel):
+    device_id: str = Field(min_length=3, max_length=80, pattern=r"^[A-Za-z0-9_.-]+$")
+    claim_code: str = Field(min_length=20, max_length=100)
+    # Generated locally by the ESP32 and persisted to NVS before this request.
+    # Retrying the same claim after a lost HTTP response is safe and idempotent.
+    device_key: str = Field(min_length=32, max_length=128)
 
 class TelemetryReadingIn(BaseModel):
     sequence_number: int = Field(ge=0, le=2_147_483_647)

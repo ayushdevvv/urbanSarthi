@@ -69,29 +69,21 @@ docker compose -f deploy/aws-lightsail/docker-compose.yml logs -f api
 
 ## 4. Connect the Vercel frontend
 
-Set the frontend's backend base URL to `https://api.yourdomain.com` and redeploy the frontend. Add the exact deployed frontend origin to `CORS_ORIGINS`, with no trailing slash. No frontend source changes are included in this backend-only package.
+In Vercel, set `VITE_API_URL=https://api.yourdomain.com/api/v1` and redeploy the included `frontend/` app. Add the exact deployed frontend origin to `CORS_ORIGINS`, with no trailing slash.
 
 ## 5. Provision and connect the prototype node
 
-The device provisioning key is separate from citizen/demo API access:
+1. Set a strong `IOT_ADMIN_KEY` in the server `.env` (the production settings require at least 32 characters). Generate one with `openssl rand -hex 32`.
+2. Open Authority → IoT sensor network on the Vercel app and register the exact `US_DEVICE_ID` flashed into the physical node.
+3. Copy the returned `credentials.claim_code`. It is high entropy, shown once and expires after seven days by default.
+4. On the manufacturing/integrator side, copy `hardware/secrets.example.h` to `hardware/src/secrets.h` and set a unique device ID, a unique setup AP password of at least 12 characters, and the HTTPS API base. The example already includes public Let’s Encrypt ISRG Root X1/X2 trust anchors for the bundled Caddy setup. Build/upload with PlatformIO.
+5. The user joins the device's password-protected `UrbanSaarthi-<last-six-device-id>` setup Wi-Fi, opens `http://192.168.4.1`, and enters their normal Wi-Fi SSID/password plus the one-time claim code.
+6. The ESP32 generates its own 256-bit random device key locally, saves it in NVS before the claim request, and sends its hash enrollment over HTTPS. A retry with the same locally stored key is idempotent if the server response was lost.
+7. Telemetry uses `POST /api/v1/mobile-intelligence/telemetry/batch` with `X-Device-ID` and `X-Device-Key`. The firmware samples every five seconds, batches every fifteen seconds and stores unsent samples in a bounded LittleFS queue.
 
-```http
-POST https://api.yourdomain.com/api/v1/mobile-intelligence/devices/provision
-X-IoT-Admin-Key: <IOT_ADMIN_KEY>
-Content-Type: application/json
+The device owner is not given the source sketch, server admin key or device API key. They only use the local Wi-Fi setup portal and the claim code. Do not make the setup AP open; provision a unique setup password per unit and print it on the device label.
 
-{
-  "device_id": "US_BUS_001",
-  "vehicle_id": "DEMO_BUS_001",
-  "vehicle_type": "test_vehicle",
-  "sensor_model": "PMS5003",
-  "sampling_interval_seconds": 5
-}
-```
-
-Copy the returned `credentials.device_key` into the ESP32 firmware once. The backend stores only its SHA-256 hash. The provided Wi-Fi firmware keeps an offline LittleFS queue and retries uploads. For a public internet endpoint, set firmware TLS on and install the trusted CA chain; do not send the device key over public HTTP.
-
-The prototype firmware uses Wi-Fi as the available demo uplink. For moving buses away from depot access points, use LTE/4G as the primary production uplink. Use Bluetooth for setup/diagnostics only.
+Normal WPA/WPA2 Personal access points and phone hotspots are supported. Public Wi-Fi that requires a browser click-through/captive login or enterprise 802.1X authentication is not guaranteed for a headless ESP32; use a phone hotspot or supported LTE router in those cases.
 
 ## 6. Database and operational safety
 
@@ -99,11 +91,11 @@ The prototype firmware uses Wi-Fi as the available demo uplink. For moving buses
 - Configure automated backups and test a restore before the pilot.
 - Restrict the database's network access to the API host and require TLS for the database connection where supported.
 - Monitor `docker compose ... logs`, `/readyz`, fleet online/offline status and telemetry freshness.
-- Rotate a compromised node key through `POST /api/v1/mobile-intelligence/devices/{device_id}/rotate-key`.
+- Re-enrol a device after lost local credentials through `POST /api/v1/mobile-intelligence/devices/{device_id}/rotate-claim`; this revokes the previous key and issues a new one-time claim code.
 - Calibration updates affect new readings only; historic raw/corrected values preserve the coefficients and status used when they were ingested.
 
 ## 7. Scale-up path
 
 The current pilot path is HTTPS batch ingestion straight into FastAPI and PostgreSQL. Keep that for the prototype. When fleet size or network reliability calls for a message broker, provision each device as an AWS IoT Thing with a unique X.509 certificate and a least-privilege IoT policy. Send MQTT messages to an IoT Rule, then SQS/Lambda or another durable adapter that validates the Thing identity and forwards batches into the same backend service. Do not expose the Lightsail database directly to devices.
 
-This release does not claim to have created AWS resources, uploaded the application, registered IoT certificates or enabled MQTT. Those steps happen in your AWS account during deployment.
+This package does not create AWS resources or deploy itself. You must create the Lightsail instance, attach a static IP, configure DNS/firewall and provide a real PostgreSQL URL in your AWS account.

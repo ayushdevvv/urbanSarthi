@@ -9,13 +9,13 @@ from math import floor, cos, radians
 from statistics import mean, median
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.db import get_db
 from app.models import MobileDevice, MobileTelemetry, MobileGridAggregate, SensitiveAsset, MobileIntervention
-from app.schemas.mobile_intelligence import DeviceCalibrationIn, DeviceProvisionIn, InterventionUpdateIn, SensitiveAssetIn, TelemetryBatchIn
+from app.schemas.mobile_intelligence import DeviceCalibrationIn, DeviceClaimIn, DeviceProvisionIn, InterventionUpdateIn, SensitiveAssetIn, TelemetryBatchIn
 from app.services.common import haversine_m, utc_now
 from app.services.mobile_exposure import grid_cell_center, grid_cell_id, GRID_DEGREES
 
@@ -60,7 +60,8 @@ def _device_view(device: MobileDevice, now: datetime | None = None) -> dict:
         "device_id": device.device_id, "vehicle_id": device.vehicle_id,
         "vehicle_type": device.vehicle_type, "display_name": device.display_name,
         "sensor_model": device.sensor_model, "firmware_version": device.firmware_version,
-        "is_active": device.is_active, "status": "online" if online else "offline",
+        "is_active": device.is_active, "is_claimed": device.claim_used_at is not None,
+        "setup_ap_ssid": device.setup_ap_ssid, "status": "online" if online else "offline",
         "last_seen_at": last_seen.isoformat() if last_seen else None,
         "last_telemetry_at": _utc(device.last_telemetry_at).isoformat() if device.last_telemetry_at else None,
         "seconds_since_heartbeat": age,
@@ -101,19 +102,79 @@ def _cells_from_aggregates(rows: list[MobileGridAggregate], now: datetime) -> li
 
 @router.post("/devices/provision", status_code=status.HTTP_201_CREATED)
 def provision_device(payload: DeviceProvisionIn, x_iot_admin_key: str | None = Header(None, alias="X-IoT-Admin-Key"), db: Session = Depends(get_db)):
+    """Register a physical node and issue a one-time end-user claim code.
+
+    The device owner enters this claim code in the ESP32's password-protected
+    Wi-Fi setup portal. The device creates its own random device key locally;
+    the API stores only a hash of that key.
+    """
     _require_admin_key(x_iot_admin_key)
     if db.scalar(select(MobileDevice.id).where(MobileDevice.device_id == payload.device_id)):
-        raise HTTPException(409, "device_id already exists; rotate its credential or use another ID.")
-    secret = secrets.token_urlsafe(32)
+        raise HTTPException(409, "device_id already exists; use rotate-claim to re-enrol it.")
+    claim_code = secrets.token_urlsafe(24)
+    expires_at = utc_now() + timedelta(hours=payload.claim_expires_in_hours)
+    ap_ssid = payload.setup_ap_ssid or f"UrbanSaarthi-{payload.device_id[-6:]}"
     device = MobileDevice(
         device_id=payload.device_id, vehicle_id=payload.vehicle_id, vehicle_type=payload.vehicle_type,
-        display_name=payload.display_name, sensor_model=payload.sensor_model, key_hash=_hash_secret(secret),
+        display_name=payload.display_name, sensor_model=payload.sensor_model,
+        key_hash=_hash_secret(secrets.token_urlsafe(32)), claim_code_hash=_hash_secret(claim_code),
+        claim_expires_at=expires_at, claim_used_at=None, setup_ap_ssid=ap_ssid,
         sampling_interval_seconds=payload.sampling_interval_seconds, calibration_status=payload.calibration_status,
         pm25_slope=payload.pm25_slope, pm25_offset=payload.pm25_offset,
         pm10_slope=payload.pm10_slope, pm10_offset=payload.pm10_offset, metadata_json=payload.metadata,
     )
     db.add(device); db.commit(); db.refresh(device)
-    return {"success": True, "device": _device_view(device), "credentials": {"device_id": device.device_id, "device_key": secret}, "security_note": "The device key is shown once. Only its SHA-256 hash is stored by the backend."}
+    return {
+        "success": True, "device": _device_view(device),
+        "credentials": {"device_id": device.device_id, "claim_code": claim_code,
+                        "setup_ap_ssid": ap_ssid, "claim_expires_at": expires_at.isoformat()},
+        "security_note": "The claim code is displayed once. The ESP32 generates its own device key; only its SHA-256 hash is stored by the API.",
+    }
+
+
+@router.post("/devices/claim", status_code=status.HTTP_200_OK)
+def claim_device(payload: DeviceClaimIn, db: Session = Depends(get_db)):
+    """Public, one-time device enrollment used by the local Wi-Fi setup portal."""
+    device = db.scalar(select(MobileDevice).where(MobileDevice.device_id == payload.device_id, MobileDevice.is_active.is_(True)))
+    if not device or not device.claim_code_hash:
+        raise HTTPException(401, "Device enrollment code is invalid or the device is inactive.")
+    submitted_key_hash = _hash_secret(payload.device_key)
+    if device.claim_used_at is not None:
+        # The ESP32 persists its locally-generated key before sending the claim.
+        # A retry with exactly that key is safe if the first HTTP response was lost.
+        if hmac.compare_digest(device.key_hash, submitted_key_hash):
+            return {"success": True, "device_id": device.device_id, "state": "already_claimed", "idempotent_retry": True}
+        raise HTTPException(409, "This device has already been claimed. Ask the authority to issue a new enrollment code.")
+    now = utc_now()
+    expires = _utc(device.claim_expires_at) if device.claim_expires_at else now - timedelta(seconds=1)
+    if expires < now:
+        raise HTTPException(410, "This enrollment code has expired. Ask the authority to issue a new one.")
+    if not hmac.compare_digest(device.claim_code_hash, _hash_secret(payload.claim_code)):
+        raise HTTPException(401, "Device enrollment code is invalid or has expired.")
+    device.key_hash = submitted_key_hash
+    device.claim_used_at = now
+    device.metadata_json = {**(device.metadata_json or {}), "claimed_at": now.isoformat(), "claim_method": "wifi_softap_portal"}
+    db.commit()
+    return {"success": True, "device_id": device.device_id, "state": "claimed", "idempotent_retry": False,
+            "note": "Device identity is enrolled. Keep the locally stored device key safe; telemetry uses X-Device-ID and X-Device-Key."}
+
+
+@router.post("/devices/{device_id}/rotate-claim")
+def rotate_claim(device_id: str, x_iot_admin_key: str | None = Header(None, alias="X-IoT-Admin-Key"), db: Session = Depends(get_db)):
+    """Revoke the current device key and issue a fresh one-time setup code."""
+    _require_admin_key(x_iot_admin_key)
+    row = db.scalar(select(MobileDevice).where(MobileDevice.device_id == device_id))
+    if not row:
+        raise HTTPException(404, "Device not found.")
+    claim_code = secrets.token_urlsafe(24)
+    row.claim_code_hash = _hash_secret(claim_code)
+    row.claim_expires_at = utc_now() + timedelta(hours=168)
+    row.claim_used_at = None
+    row.key_hash = _hash_secret(secrets.token_urlsafe(32))
+    db.commit()
+    return {"success": True, "device_id": device_id, "claim_code": claim_code,
+            "claim_expires_at": row.claim_expires_at.isoformat(),
+            "note": "Previous device credentials have been revoked. Re-open the device setup portal and enter this new code."}
 
 
 @router.post("/telemetry/batch", status_code=status.HTTP_202_ACCEPTED)
@@ -205,8 +266,50 @@ def overview(db: Session = Depends(get_db)):
 
 @router.get("/vehicles")
 def vehicles(db: Session = Depends(get_db)):
-    now = utc_now(); rows = list(db.scalars(select(MobileDevice).order_by(MobileDevice.vehicle_id)))
-    return {"generated_at": now.isoformat(), "vehicles": [_device_view(x, now) for x in rows]}
+    """Return the device registry plus the newest accepted ESP32 sample per node."""
+    now = utc_now()
+    rows = list(db.scalars(select(MobileDevice).order_by(MobileDevice.vehicle_id)))
+    latest_per_device = (
+        select(
+            MobileTelemetry.device_pk.label("device_pk"),
+            func.max(MobileTelemetry.observed_at).label("observed_at"),
+        )
+        .group_by(MobileTelemetry.device_pk)
+        .subquery()
+    )
+    latest_samples = list(db.scalars(
+        select(MobileTelemetry).join(
+            latest_per_device,
+            and_(
+                MobileTelemetry.device_pk == latest_per_device.c.device_pk,
+                MobileTelemetry.observed_at == latest_per_device.c.observed_at,
+            ),
+        )
+    ))
+    sample_by_device = {sample.device_pk: sample for sample in latest_samples}
+    devices = []
+    for device in rows:
+        view = _device_view(device, now)
+        sample = sample_by_device.get(device.id)
+        if sample:
+            view["latest_reading"] = {
+                "sequence_number": sample.sequence_number,
+                "observed_at": _utc(sample.observed_at).isoformat(),
+                "received_at": _utc(sample.received_at).isoformat(),
+                "pm25_ugm3": sample.pm25_corrected,
+                "pm10_ugm3": sample.pm10_corrected,
+                "pm25_raw_ugm3": sample.pm25_raw,
+                "pm10_raw_ugm3": sample.pm10_raw,
+                "temperature_c": sample.temperature_c,
+                "humidity_percent": sample.humidity_percent,
+                "speed_kmph": sample.speed_kmph,
+                "quality_score": sample.quality_score,
+                "quality_flags": sample.quality_flags or [],
+                "cell_id": sample.cell_id,
+                "calibration_status": sample.calibration_status,
+            }
+        devices.append(view)
+    return {"generated_at": now.isoformat(), "vehicles": devices}
 
 
 @router.get("/heatmap")

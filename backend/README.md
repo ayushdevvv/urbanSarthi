@@ -189,7 +189,7 @@ The current API creates/cancels *requests*. It does not contact a bus/metro oper
 - `operator`: traffic/AQI/transit ingestion, signal plans and reviews, command centre, alerts, simulations, source heartbeat and junction status.
 - `admin`: operator permissions plus data-source and role administration.
 
-In this simplified demo archive, ingestion and authority endpoints are publicly accessible. Use only synthetic data. Re-enable authentication, role checks and trusted-producer controls before production.
+The mobile-intelligence telemetry endpoint requires per-device credentials. Device enrollment is performed using a one-time claim code issued by the authority. Other demo-mode authority endpoints may still use the project demo identity; review the security boundary section before production.
 
 ## 8. Basic smoke test
 

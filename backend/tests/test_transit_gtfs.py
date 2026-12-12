@@ -151,5 +151,6 @@ def test_production_configuration_fails_closed():
         app_env="production",
         database_url="postgresql+psycopg://user:pass@localhost:5432/urbansaarthi",
         cors_origins="https://frontend.example.org",
+        iot_admin_key="x" * 64,
     )
     assert settings.app_env == "production"

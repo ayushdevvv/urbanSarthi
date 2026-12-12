@@ -53,6 +53,8 @@ class Settings(BaseSettings):
             raise ValueError("Production CORS_ORIGINS must list explicit frontend origins; wildcard is not allowed")
         if self.database_url.lower().startswith("sqlite"):
             raise ValueError("Production deployments must use PostgreSQL; SQLite is for local development and tests")
+        if len(self.iot_admin_key.strip()) < 32:
+            raise ValueError("Production deployments require IOT_ADMIN_KEY with at least 32 characters")
         return self
 
 

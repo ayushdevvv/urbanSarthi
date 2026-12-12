@@ -23,6 +23,7 @@ const timestamp = (value) => value ? new Date(value).toLocaleString() : '—';
 const vehicleLabel = (value) => ({ bus: 'City bus', school_bus: 'School bus', ambulance: 'Ambulance', municipal: 'Municipal vehicle', fleet: 'Fleet vehicle', test_vehicle: 'Prototype vehicle' }[value] || value || 'Vehicle');
 const vehicleIcon = (value) => value === 'ambulance' ? Siren : value === 'school_bus' ? School : value === 'municipal' ? Truck : RadioTower;
 const tabItems = [
+  { id: 'connect', label: 'Connect & send', icon: Wifi },
   { id: 'fleet', label: 'Live fleet', icon: RadioTower },
   { id: 'air', label: 'Air intelligence', icon: Wind },
   { id: 'coverage', label: 'Coverage & assets', icon: Crosshair },
@@ -31,9 +32,11 @@ const tabItems = [
 
 export default function IotNetworkPage() {
   const { notify } = useApp();
-  const [activeTab, setActiveTab] = useState('fleet');
+  const [activeTab, setActiveTab] = useState('connect');
   const [loading, setLoading] = useState(false);
   const [refreshError, setRefreshError] = useState('');
+  const [connectionCheck, setConnectionCheck] = useState(null);
+  const [checkingConnection, setCheckingConnection] = useState(false);
   const [overview, setOverview] = useState(null);
   const [vehicles, setVehicles] = useState([]);
   const [heatmap, setHeatmap] = useState([]);
@@ -89,7 +92,7 @@ export default function IotNetworkPage() {
     if (coverageData.status === 'fulfilled') setCoverage(coverageData.value);
     if (assetData.status === 'fulfilled') setAssets(assetData.value?.assets || []);
     if (taskData.status === 'fulfilled') setInterventions(taskData.value?.items || []);
-    if (failed.length === calls.length) setRefreshError('The mobile intelligence API could not be reached. Check the Render API URL and database migration status.');
+    if (failed.length === calls.length) setRefreshError('The mobile intelligence API could not be reached. Check the configured API URL and database migration status.');
     else if (failed.length) setRefreshError(`${failed.length} intelligence feed${failed.length === 1 ? '' : 's'} could not refresh. Available live feeds are still shown.`);
     setLoading(false);
   }, []);
@@ -100,7 +103,7 @@ export default function IotNetworkPage() {
   const environmentStats = overview?.environment || {};
   const operationStats = overview?.operations || {};
   const activeVehicles = vehicles.filter((item) => item.status === 'online');
-  const mapVehicles = activeVehicles.filter((item) => item.location?.latitude != null && item.location?.longitude != null);
+  const mapVehicles = vehicles.filter((item) => item.location?.latitude != null && item.location?.longitude != null);
   const heatMarkers = heatmap.slice(0, 120).filter((item) => item.center?.latitude != null).map((item) => ({
     id: item.cell_id, lat: item.center.latitude, lng: item.center.longitude,
     title: `${fmt(item.pm25_mean_ugm3)} µg/m³ PM2.5`,
@@ -109,8 +112,8 @@ export default function IotNetworkPage() {
   const fleetMarkers = mapVehicles.map((item) => ({
     id: item.device_id, lat: item.location.latitude, lng: item.location.longitude,
     title: item.display_name || item.vehicle_id,
-    description: `${vehicleLabel(item.vehicle_type)} · PM2.5 ${fmt(item.latest_reading?.pm25_ugm3)} µg/m³`,
-    kind: item.vehicle_type === 'ambulance' ? 'critical' : 'normal',
+    description: `${item.status.toUpperCase()} · PM2.5 ${fmt(item.latest_reading?.pm25_ugm3)} µg/m³ · PM10 ${fmt(item.latest_reading?.pm10_ugm3)} µg/m³ · ${fmt(item.latest_reading?.speed_kmph, 0)} km/h · RSSI ${fmt(item.signal_rssi, 0)} dBm`,
+    kind: item.status === 'offline' ? 'critical' : item.vehicle_type === 'ambulance' ? 'critical' : 'normal',
   }));
   const visibleTasks = useMemo(() => interventions.filter((item) => taskFilter === 'all' || item.status === taskFilter), [interventions, taskFilter]);
 
@@ -128,7 +131,8 @@ export default function IotNetworkPage() {
       const result = await api.post(`${ROOT}/devices/provision`, payload, { headers: { 'X-IoT-Admin-Key': adminKey.trim() } });
       setProvisioned(result.credentials);
       setShowProvisionForm(false);
-      notify('Device provisioned. Copy its one-time credential now.');
+      setActiveTab('connect');
+      notify('Device registered. Copy the one-time claim code and enter it in the device setup portal.');
       await refresh();
     } catch (error) { notify(error.message || 'Device provisioning failed.'); }
     finally { setProvisioning(false); }
@@ -199,6 +203,21 @@ export default function IotNetworkPage() {
     finally { setCoverageLoading(false); }
   }
 
+  async function checkConnection() {
+    setCheckingConnection(true);
+    try {
+      const result = await api.get(`${ROOT}/overview`, { timeoutMs: 12000, fallbackGraceMs: 0 });
+      setConnectionCheck({ ok: true, checkedAt: new Date().toISOString(), registered: result?.fleet?.registered || 0, online: result?.fleet?.online || 0 });
+      await refresh();
+      notify('UrbanSaarthi API is reachable. Fleet and telemetry feeds refreshed.');
+    } catch (error) {
+      setConnectionCheck({ ok: false, checkedAt: new Date().toISOString(), message: error.message || 'The API could not be reached.' });
+      notify('API check failed. Verify the Lightsail URL and deployment health.');
+    } finally {
+      setCheckingConnection(false);
+    }
+  }
+
   const firmwareUrl = '/esp32_mobile_node.ino';
   const apiEndpoint = `${API_BASE_URL}${ROOT}/telemetry/batch`;
   return <main className="monitor-page mobile-intelligence-page">
@@ -227,7 +246,7 @@ export default function IotNetworkPage() {
     <section className="mobile-intelligence-kpis">
       <article><span className="mobile-kpi-icon green"><RadioTower size={17}/></span><small>Registered nodes</small><strong>{fmt(fleetStats.registered, 0)}</strong><em>{fmt(fleetStats.online, 0)} online · {fmt(fleetStats.offline, 0)} offline</em></article>
       <article><span className="mobile-kpi-icon blue"><Activity size={17}/></span><small>Samples · last 24h</small><strong>{fmt(environmentStats.observations_24h, 0)}</strong><em>Accepted and quality-screened readings</em></article>
-      <article><span className="mobile-kpi-icon amber"><MapPinned size={17}/></span><small>Observed grid cells</small><strong>{fmt(environmentStats.observed_grid_cells_24h, 0)}</strong><em>Approx. 100 m cells near Lucknow</em></article>
+      <article><span className="mobile-kpi-icon amber"><MapPinned size={17}/></span><small>Observed grid cells</small><strong>{fmt(environmentStats.observed_grid_cells_24h, 0)}</strong><em>Approx. 100 m measured grid cells</em></article>
       <article><span className="mobile-kpi-icon rose"><ClipboardCheck size={17}/></span><small>Open interventions</small><strong>{fmt(operationStats.open_interventions, 0)}</strong><em>Operator review tasks, not auto-dispatch</em></article>
     </section>
 
@@ -235,11 +254,33 @@ export default function IotNetworkPage() {
       {tabItems.map(({ id, label, icon: Icon }) => <button key={id} className={activeTab === id ? 'active' : ''} onClick={() => setActiveTab(id)}><Icon size={15}/>{label}{id === 'actions' && operationStats.open_interventions > 0 && <i>{operationStats.open_interventions}</i>}</button>)}
     </nav>
 
+    {activeTab === 'connect' && <section className="mobile-tab-content mobile-connect-content">
+      <div className="mobile-section-head"><div><span className="monitor-kicker">DEVICE ONBOARDING / TELEMETRY</span><h3>Connect a node and start sending data</h3><p>Authority registers the hardware once. The device owner only joins its setup Wi-Fi and enters their own Wi-Fi credentials plus the one-time claim code.</p></div><button className="monitor-primary" onClick={() => { setActiveTab('fleet'); setShowProvisionForm(true); }}><Plus size={15}/> Register a device</button></div>
+            {provisioned && <section className="mobile-credential-reveal"><div><CheckCircle2 size={19}/><div><b>One-time device claim code</b><span>This is entered in the ESP32 setup portal together with the owner's Wi-Fi details. The ESP32 creates and stores its own private device key.</span></div></div><div className="mobile-claim-meta"><span><small>DEVICE ID</small><b>{provisioned.device_id}</b></span><span><small>SETUP WI-FI</small><b>{provisioned.setup_ap_ssid}</b></span><span><small>EXPIRES</small><b>{timestamp(provisioned.claim_expires_at)}</b></span></div><div className="mobile-secret-row"><code>{provisioned.claim_code}</code><button className="monitor-button" onClick={() => copy(provisioned.claim_code)}>Copy claim code</button><button className="monitor-icon-button" aria-label="Dismiss claim code" onClick={() => setProvisioned(null)}><XCircle size={17}/></button></div><p className="mobile-claim-warning">Copy it now. The backend stores only its hash and does not show the claim code again.</p></section>}
+      <section className="mobile-connect-steps">
+        <article><span>01</span><div><b>Register at Authority</b><p>Use the server-only IoT admin key to create a device record and generate its one-time claim code.</p></div></article>
+        <article><span>02</span><div><b>Flash firmware once</b><p>The hardware integrator sets the device ID, unique setup Wi-Fi password and HTTPS API URL. The owner never needs the source code.</p></div></article>
+        <article><span>03</span><div><b>Owner joins device Wi-Fi</b><p>Connect to <strong>UrbanSaarthi-XXXXXX</strong>, open <strong>http://192.168.4.1</strong>, then enter home Wi-Fi SSID/password and the claim code.</p></div></article>
+        <article><span>04</span><div><b>Watch real telemetry arrive</b><p>The ESP32 samples every 5 seconds, uploads batches over HTTPS, and stores unsent readings locally until the internet returns.</p></div></article>
+      </section>
+      <section className="monitor-panel mobile-connect-status"><div className="monitor-panel-heading"><div><span className="monitor-kicker">BACKEND CONNECTION</span><h3>Check the telemetry API</h3><p>Checks the real mobile-intelligence endpoint. It does not inject fake readings into production routes.</p></div><button className="monitor-primary" onClick={checkConnection} disabled={checkingConnection}><RefreshCw size={14} className={checkingConnection ? 'monitor-spin' : ''}/>{checkingConnection ? 'Checking…' : 'Test API connection'}</button></div>
+        <div className="mobile-protocol-url"><span>POST</span><code>{apiEndpoint}</code><button onClick={() => copy(apiEndpoint)}>Copy endpoint</button></div>
+        {connectionCheck && <div className={`mobile-connection-result ${connectionCheck.ok ? 'success' : 'error'}`}><span>{connectionCheck.ok ? 'API reachable' : 'API unavailable'}</span><b>{connectionCheck.ok ? `${connectionCheck.online} online · ${connectionCheck.registered} registered` : connectionCheck.message}</b><small>Checked {timestamp(connectionCheck.checkedAt)}</small></div>}
+      </section>
+      <section className="monitor-panel mobile-connect-status"><div className="monitor-panel-heading"><div><span className="monitor-kicker">WHAT THE OWNER ENTERS</span><h3>Simple Wi-Fi setup</h3><p>The device's local portal is separate from the authority dashboard.</p></div><Wifi size={20}/></div>
+        <div className="mobile-owner-setup"><div><small>DEVICE NETWORK</small><b>UrbanSaarthi-XXXXXX</b></div><div><small>LOCAL SETUP PAGE</small><b>http://192.168.4.1</b></div><div><small>OWNER INPUTS</small><b>Wi-Fi name · Wi-Fi password · claim code</b></div></div>
+      </section>
+      <section className="monitor-panel mobile-connect-status"><div className="monitor-panel-heading"><div><span className="monitor-kicker">LATEST FIELD ACTIVITY</span><h3>Devices reporting now</h3><p>Only readings received from enrolled devices are shown here.</p></div><button className="monitor-button" onClick={refresh} disabled={loading}><RefreshCw size={14}/>{loading ? 'Refreshing…' : 'Refresh data'}</button></div>
+        <div className="mobile-connect-activity"><strong>{activeVehicles.length} online</strong><span>{vehicles.length - activeVehicles.length} offline · {fmt(environmentStats.observations_24h, 0)} accepted readings in the last 24 hours</span>{vehicles.length > 0 && <button className="text-action" onClick={() => setActiveTab('fleet')}>Open live fleet <ArrowUpRight size={13}/></button>}</div>
+      </section>
+      <div className="mobile-intelligence-footnote"><ShieldCheck size={15}/><span>No shared master API key is placed on public devices. Each ESP32 enrols with a one-time claim code and thereafter sends telemetry using its own device credential.</span></div>
+    </section>}
+
     {activeTab === 'fleet' && <section className="mobile-tab-content">
       <div className="mobile-section-head"><div><span className="monitor-kicker">LIVE FLEET MONITOR</span><h3>Vehicles on the network</h3><p>Latest position and sensor state from registered mobile nodes.</p></div><button className="monitor-primary" onClick={() => setShowProvisionForm(!showProvisionForm)}><Plus size={14}/> Register device</button></div>
-      {showProvisionForm && <section className="monitor-panel mobile-form-panel"><div className="monitor-panel-heading"><div><span className="monitor-kicker">SECURE PROVISIONING</span><h3>Register a new sensor node</h3><p>The admin key stays in this browser session and is sent only as a request header.</p></div><KeyRound size={20}/></div>
+      {showProvisionForm && <section className="monitor-panel mobile-form-panel"><div className="monitor-panel-heading"><div><span className="monitor-kicker">SECURE PROVISIONING</span><h3>Register a new sensor node</h3><p>The admin key stays in this browser session and is sent only as a request header. Never put it in firmware or Vercel environment variables.</p></div><KeyRound size={20}/></div>
         <form className="mobile-form-grid" onSubmit={provisionDevice}>
-          <label className="span-2">Backend IoT admin key<input type="password" value={adminKey} onChange={(e) => setAdminKey(e.target.value)} placeholder="IOT_ADMIN_KEY from Render" autoComplete="off" required/></label>
+          <label className="span-2">Backend IoT admin key<input type="password" value={adminKey} onChange={(e) => setAdminKey(e.target.value)} placeholder="IOT_ADMIN_KEY configured on the backend" autoComplete="off" required/></label>
           <label>Device ID<input value={fleetForm.device_id} onChange={(e) => setFleetForm({ ...fleetForm, device_id: e.target.value })} required/></label>
           <label>Vehicle ID<input value={fleetForm.vehicle_id} onChange={(e) => setFleetForm({ ...fleetForm, vehicle_id: e.target.value })} required/></label>
           <label>Vehicle type<select value={fleetForm.vehicle_type} onChange={(e) => setFleetForm({ ...fleetForm, vehicle_type: e.target.value })}><option value="bus">City bus</option><option value="school_bus">School bus</option><option value="ambulance">Ambulance</option><option value="municipal">Municipal vehicle</option><option value="fleet">Delivery / fleet vehicle</option><option value="test_vehicle">Prototype vehicle</option></select></label>
@@ -249,13 +290,32 @@ export default function IotNetworkPage() {
           <div className="span-2 mobile-form-actions"><button type="button" className="monitor-button" onClick={() => setShowProvisionForm(false)}>Cancel</button><button className="monitor-primary" type="submit" disabled={provisioning}>{provisioning ? 'Provisioning…' : 'Provision device'}</button></div>
         </form>
       </section>}
-      {provisioned && <section className="mobile-credential-reveal"><div><CheckCircle2 size={17}/><div><b>Device credentials created</b><span>Copy the device key now. It is shown once and cannot be retrieved later.</span></div></div><code>{provisioned.device_id}</code><div className="mobile-secret-row"><code>{provisioned.device_key}</code><button className="monitor-button" onClick={() => copy(provisioned.device_key)}>Copy device key</button><button className="monitor-icon-button" aria-label="Dismiss credential" onClick={() => setProvisioned(null)}><XCircle size={15}/></button></div></section>}
+
       <div className="mobile-fleet-grid">
         <section className="monitor-panel mobile-map-panel"><div className="monitor-panel-heading"><div><span className="monitor-kicker">LIVE VEHICLE MAP</span><h3>Last known sensor positions</h3><p>Only devices with a valid coordinate fix are plotted.</p></div><span className="monitor-live-badge">{mapVehicles.length} positioned</span></div>
           {mapVehicles.length ? <CityMap city="Lucknow" markers={fleetMarkers} zoom={12} className="mobile-fleet-map"/> : <div className="mobile-empty-map"><MapPinned size={23}/><b>No live vehicle positions yet</b><span>Once the ESP32 uploads its first valid GPS batch, its latest location will appear here.</span></div>}
         </section>
         <section className="monitor-panel mobile-vehicle-panel"><div className="monitor-panel-heading"><div><span className="monitor-kicker">DEVICE REGISTRY</span><h3>Node status</h3><p>{vehicles.length} registered device(s)</p></div><span className="mobile-mini-status"><i/> API linked</span></div>
-          {vehicles.length ? <div className="mobile-vehicle-list">{vehicles.map((item) => { const Icon = vehicleIcon(item.vehicle_type); return <article className="mobile-vehicle-row" key={item.device_id}><span className={`mobile-vehicle-icon ${item.status}`}><Icon size={16}/></span><div className="mobile-vehicle-meta"><b>{item.display_name || item.device_id}</b><small>{item.device_id} · {vehicleLabel(item.vehicle_type)}</small><small>{item.vehicle_id} · {item.sensor_model || 'Sensor not specified'} · {String(item.calibration_status || 'uncalibrated').replaceAll('_', ' ')}</small></div><div className="mobile-vehicle-reading"><b>{fmt(item.latest_reading?.pm25_ugm3)}<small> PM2.5</small></b><span>{ago(item.last_telemetry_at || item.last_seen_at)}</span><em className={item.status}>{item.status}</em><button type="button" className="mobile-calibrate-link" onClick={() => openCalibration(item)}>Calibrate</button></div></article>; })}</div> : <div className="mobile-empty-state"><RadioTower size={21}/><b>No devices registered</b><span>Register your first ESP32 node to receive authenticated telemetry.</span></div>}
+          {vehicles.length ? <div className="mobile-vehicle-list">{vehicles.map((item) => {
+            const Icon = vehicleIcon(item.vehicle_type);
+            const reading = item.latest_reading || {};
+            const locationText = item.location ? `${Number(item.location.latitude).toFixed(5)}, ${Number(item.location.longitude).toFixed(5)}` : 'GPS fix not available';
+            return <article className="mobile-vehicle-card" key={item.device_id}>
+              <header><span className={`mobile-vehicle-icon ${item.status}`}><Icon size={19}/></span><div className="mobile-vehicle-meta"><b>{item.display_name || item.device_id}</b><small>{item.device_id} · {vehicleLabel(item.vehicle_type)} · {item.vehicle_id}</small><small>{item.sensor_model || 'Sensor not specified'} · FW {item.firmware_version || 'not reported'}</small></div><div className="mobile-vehicle-state"><em className={item.status}>{item.status}</em><small>{ago(item.last_telemetry_at || item.last_seen_at)}</small></div></header>
+              <div className="mobile-vehicle-readings">
+                <div className="primary-reading"><small>PM2.5</small><strong>{fmt(reading.pm25_ugm3)}</strong><span>µg/m³</span></div>
+                <div className="primary-reading"><small>PM10</small><strong>{fmt(reading.pm10_ugm3)}</strong><span>µg/m³</span></div>
+                <div><small>Speed</small><b>{reading.speed_kmph == null ? '—' : `${fmt(reading.speed_kmph)} km/h`}</b></div>
+                <div><small>Temperature</small><b>{reading.temperature_c == null ? '—' : `${fmt(reading.temperature_c)} °C`}</b></div>
+                <div><small>Humidity</small><b>{reading.humidity_percent == null ? '—' : `${fmt(reading.humidity_percent)}%`}</b></div>
+                <div><small>Battery</small><b>{item.battery_voltage == null ? '—' : `${fmt(item.battery_voltage, 2)} V`}</b></div>
+                <div><small>Wi-Fi RSSI</small><b>{item.signal_rssi == null ? '—' : `${fmt(item.signal_rssi, 0)} dBm`}</b></div>
+                <div><small>Sample quality</small><b>{reading.quality_score == null ? '—' : `${fmt(reading.quality_score, 0)}/100`}</b></div>
+              </div>
+              <footer><span><MapPinned size={13}/> {locationText}</span><span>Sequence {reading.sequence_number ?? '—'} · {timestamp(reading.observed_at || item.last_telemetry_at)}</span><span>Calibration: {String(item.calibration_status || 'uncalibrated').replaceAll('_', ' ')}</span><button type="button" className="mobile-calibrate-link" onClick={() => openCalibration(item)}>Calibration settings</button></footer>
+              {reading.quality_flags?.length > 0 && <div className="mobile-reading-flags"><AlertTriangle size={13}/>{reading.quality_flags.join(' · ')}</div>}
+            </article>;
+          })}</div> : <div className="mobile-empty-state"><RadioTower size={21}/><b>No devices registered</b><span>Register your first ESP32 node to receive authenticated telemetry.</span></div>}
         </section>
       </div>
       {calibrationDevice && <section className="monitor-panel mobile-calibration-panel"><div className="monitor-panel-heading"><div><span className="monitor-kicker">SENSOR QUALITY / CALIBRATION</span><h3>Calibrate {calibrationDevice.device_id}</h3><p>Apply reference co-location correction factors to future readings. Historical observations are not rewritten.</p></div><button type="button" className="monitor-icon-button" onClick={() => setCalibrationDevice(null)} aria-label="Close calibration form"><XCircle size={16}/></button></div><form className="mobile-form-grid" onSubmit={saveCalibration}><label className="span-2">Backend IoT admin key<input type="password" value={adminKey} onChange={(e) => setAdminKey(e.target.value)} autoComplete="off" required/></label><label>Calibration status<select value={calibrationForm.calibration_status} onChange={(e) => setCalibrationForm({ ...calibrationForm, calibration_status: e.target.value })}><option value="uncalibrated">Uncalibrated</option><option value="collocated">Co-located</option><option value="reference_calibrated">Reference calibrated</option></select></label><label>PM2.5 slope<input type="number" min="0.1" max="5" step="0.001" value={calibrationForm.pm25_slope} onChange={(e) => setCalibrationForm({ ...calibrationForm, pm25_slope: e.target.value })}/></label><label>PM2.5 offset · µg/m³<input type="number" min="-100" max="100" step="0.1" value={calibrationForm.pm25_offset} onChange={(e) => setCalibrationForm({ ...calibrationForm, pm25_offset: e.target.value })}/></label><label>PM10 slope<input type="number" min="0.1" max="5" step="0.001" value={calibrationForm.pm10_slope} onChange={(e) => setCalibrationForm({ ...calibrationForm, pm10_slope: e.target.value })}/></label><label>PM10 offset · µg/m³<input type="number" min="-100" max="100" step="0.1" value={calibrationForm.pm10_offset} onChange={(e) => setCalibrationForm({ ...calibrationForm, pm10_offset: e.target.value })}/></label><label className="span-2">Calibration note<input value={calibrationForm.calibration_note} onChange={(e) => setCalibrationForm({ ...calibrationForm, calibration_note: e.target.value })} minLength="3" maxLength="1000" required placeholder="Reference station, date and method"/></label><div className="span-2 mobile-form-actions"><button type="button" className="monitor-button" onClick={() => setCalibrationDevice(null)}>Cancel</button><button className="monitor-primary" disabled={calibrating}>{calibrating ? 'Saving calibration…' : 'Save calibration'}</button></div></form></section>}
@@ -298,7 +358,7 @@ export default function IotNetworkPage() {
 
     {activeTab === 'actions' && <section className="mobile-tab-content">
       <div className="mobile-section-head"><div><span className="monitor-kicker">EVIDENCE TO ACTION</span><h3>Environmental intervention queue</h3><p>Repeated, quality-screened pollution evidence becomes an operator review task with recommended field checks.</p></div><button className="monitor-primary" onClick={runInterventionEvaluation} disabled={evaluating}><Activity size={14}/>{evaluating ? 'Evaluating 7-day data…' : 'Evaluate last 7 days'}</button></div>
-      <div className="mobile-operator-key"><label>Operator admin key<input type="password" value={adminKey} onChange={(e) => setAdminKey(e.target.value)} autoComplete="off" placeholder="Enter IOT_ADMIN_KEY from Render"/></label><span>Required to evaluate or update intervention tasks.</span></div>
+      <div className="mobile-operator-key"><label>Operator admin key<input type="password" value={adminKey} onChange={(e) => setAdminKey(e.target.value)} autoComplete="off" placeholder="Enter IOT_ADMIN_KEY configured on the backend"/></label><span>Required to evaluate or update intervention tasks.</span></div>
       <div className="mobile-action-explainer"><div><span><AlertTriangle size={17}/></span><div><b>From measurement to intervention</b><p>The engine looks for repeated daily PM2.5 elevation or a strong one-day spike. It creates review tasks for road-dust inspection, idling review, reference co-location and repeat mobile passes.</p></div></div><div><ShieldCheck size={15}/><small>Actions are advisory. No road, vehicle or signal is controlled automatically.</small></div></div>
       <section className="monitor-panel mobile-interventions-panel"><div className="monitor-panel-heading"><div><span className="monitor-kicker">OPERATOR WORK QUEUE</span><h3>Field investigation tasks</h3><p>Record acknowledgement and resolution to maintain an audit trail.</p></div><select value={taskFilter} onChange={(e) => setTaskFilter(e.target.value)}><option value="open">Open</option><option value="acknowledged">Acknowledged</option><option value="resolved">Resolved</option><option value="all">All tasks</option></select></div>
         {visibleTasks.length ? <div className="mobile-task-list">{visibleTasks.map((task) => <article key={task.id} className="mobile-task-card"><div className="mobile-task-top"><span className={`task-severity ${task.severity}`}>{task.severity}</span><span className={`task-status ${task.status}`}>{task.status}</span><small>{ago(task.last_detected_at)}</small></div><h4>{task.title}</h4><p>{task.summary}</p><div className="mobile-task-evidence"><span><Gauge size={13}/> PM2.5 threshold: {fmt(task.evidence?.threshold_ugm3)} µg/m³</span><span><Activity size={13}/> {fmt(task.evidence?.observations, 0)} samples</span><span><MapPinned size={13}/> Cell {task.cell_id}</span></div>

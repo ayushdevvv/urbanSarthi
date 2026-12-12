@@ -70,7 +70,7 @@ Content-Type: application/json
 }
 ```
 
-The response contains `credentials.device_key` once. The database stores only its SHA-256 hash. Do not reuse a single device key across the fleet. Rotate the key if it is lost. The admin secret must be configured as `IOT_ADMIN_KEY`; without it, provisioning and key rotation are disabled.
+The response contains `credentials.claim_code` once. The code expires and is only used by the local Wi-Fi setup portal. The ESP32 generates its own random device key and sends the key during the HTTPS claim handshake; the backend stores only its SHA-256 hash. Repeated claims using the same local key are idempotent, so a lost HTTP response does not strand a device. Configure `IOT_ADMIN_KEY` on the server; without it, authority provisioning and management are disabled.
 
 Upload a batch:
 
