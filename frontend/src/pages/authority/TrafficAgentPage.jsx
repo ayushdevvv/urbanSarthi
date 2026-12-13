@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowRight, Bot, Check, CheckCircle2, Circle, Clock3, Cpu, Gauge, Leaf, LoaderCircle, RefreshCw, ShieldCheck, Sparkles, TrendingUp, Wind, XCircle } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { api } from '../../services/api/client.js';
 import { readLocalRecord, saveLocalRecord } from '../../services/apiSnapshot.js';
 import { useApp } from '../../context/AppContext.jsx';
 import './traffic-agent.css';
-import InlineLoadingIndicator from '../../components/shared/InlineLoadingIndicator.jsx';
+
 
 const TOOL_STEPS = [
   { key: 'inspect_video_evidence', title: 'Inspect video evidence', detail: 'Read vehicle classes, counts and scene density', icon: Gauge },
@@ -105,9 +105,10 @@ function MiniTimeline({ points = [] }) {
 
 export default function TrafficAgentPage() {
   const { notify } = useApp();
-  const savedEvidence = useMemo(() => readLocalRecord('traffic-lab-last-report'), []);
+  const location = useLocation();
+  const savedEvidence = useMemo(() => location.state?.evidence ? { value: location.state.evidence, savedAt: location.state.savedAt } : readLocalRecord('traffic-lab-last-report'), [location.key]);
   const [report, setReport] = useState(savedEvidence?.value || null);
-  const [reportSavedAt] = useState(savedEvidence?.savedAt || null);
+  const [reportSavedAt, setReportSavedAt] = useState(savedEvidence?.savedAt || null);
   const [junctions, setJunctions] = useState([]);
   const [junctionId, setJunctionId] = useState('');
   const [scenario, setScenario] = useState('signal_priority');
@@ -119,6 +120,7 @@ export default function TrafficAgentPage() {
   const [reviewBusy, setReviewBusy] = useState(false);
   const [dispatchPreview, setDispatchPreview] = useState(null);
   const [error, setError] = useState('');
+  const revision = useRef(0);
   const [activeToolIndex, setActiveToolIndex] = useState(0);
 
   const hasEvidence = Boolean(report && !report.preview_only && !['local_traffic_preview', 'local_traffic_recovery', 'Illustrative traffic scene', 'Illustrative traffic scenario'].includes(report.model));
@@ -136,9 +138,23 @@ export default function TrafficAgentPage() {
     return () => { alive = false; };
   }, []);
 
+  useEffect(() => {
+    function syncEvidence() {
+      const next = readLocalRecord('traffic-lab-last-report');
+      if (!next || next.savedAt === reportSavedAt) return;
+      revision.current += 1;
+      setReport(next.value); setReportSavedAt(next.savedAt);
+      setDistanceKm(String(next.value.segment_distance_km || 0.5));
+      setWorkflow(null); setDispatchPreview(null); setLoading(false); setError('');
+    }
+    window.addEventListener('storage', syncEvidence);
+    return () => window.removeEventListener('storage', syncEvidence);
+  }, [reportSavedAt]);
+
   const runWorkflow = useCallback(async () => {
     const source = report;
-    if (!source || !junctionId) return;
+    if (!hasEvidence || !source || !junctionId) return;
+    const runRevision = ++revision.current;
     setLoading(true);
     setError('');
     setDispatchPreview(null);
@@ -155,18 +171,20 @@ export default function TrafficAgentPage() {
       if (!result || result.success === false || result.error || !result.plan || !Array.isArray(result.simulation?.timeline) || result.simulation.timeline.length < 2) {
         throw new Error(result?.detail || result?.error || 'The Traffic Agent did not return a complete analysis.');
       }
+      if (runRevision !== revision.current) return;
       setWorkflow(result);
       saveLocalRecord('traffic-agent-last-workflow', result);
       notify('TrafficSaarthi completed its analysis.');
     } catch (err) {
-      setError('');
+      if (runRevision !== revision.current) return;
+      setError(err?.message || 'Agent unavailable. Retry to obtain an approvable draft.');
       // The locally calculated result is kept separate from saved workflows and cannot enter the approval flow.
       setWorkflow(makeRecoveryPreview(source, scenario, cycleSeconds, distanceKm));
       notify('Traffic analysis is ready for review.');
     } finally {
-      setLoading(false);
+      if (runRevision === revision.current) setLoading(false);
     }
-  }, [report, junctionId, scenario, prompt, cycleSeconds, distanceKm, notify]);
+  }, [hasEvidence, report, junctionId, scenario, prompt, cycleSeconds, distanceKm, notify]);
 
   // The backend endpoint runs the four analytical tools as one server request.
   // This stage indicator communicates elapsed work; individual tool completion
@@ -180,7 +198,8 @@ export default function TrafficAgentPage() {
   }, [loading]);
 
   async function reviewPlan(action) {
-    if (!workflow?.plan?.id || preview) return;
+    if (!workflow?.plan?.id || preview || loading || reviewBusy || !window.confirm(`${action === 'approve' ? 'Approve' : 'Reject'} this signal draft? No physical signals will be changed.`)) return;
+    const reviewRevision = revision.current;
     setReviewBusy(true);
     setError('');
     try {
@@ -189,6 +208,7 @@ export default function TrafficAgentPage() {
           ? 'Reviewed in Traffic Agent. Approval saves the draft decision; it does not actuate physical signals.'
           : 'Rejected by operator in Traffic Agent.',
       }, { timeoutMs: 40000 });
+      if (reviewRevision !== revision.current) return;
       setWorkflow((current) => ({ ...current, plan: { ...current.plan, status: result.status || (action === 'approve' ? 'approved' : 'rejected'), review_note: result.review_note } }));
       notify(action === 'approve' ? 'Draft approved. No physical signal controller was contacted.' : 'Signal draft rejected.');
     } catch (err) { setError(err?.message || 'The review decision could not be saved.'); }
@@ -207,7 +227,7 @@ export default function TrafficAgentPage() {
 
   const timeline = workflow?.simulation?.timeline || [];
   const summary = workflow?.simulation?.summary || {};
-  const totalVehicles = report?.total_vehicles ?? report?.peak_vehicles_in_frame ?? 0;
+  const totalVehicles = report?.tracking_ids_available ? (report?.total_vehicles ?? 0) : (report?.peak_vehicles_in_frame ?? report?.total_vehicles ?? 0);
   const plan = workflow?.plan;
   const emissions = workflow?.emissions_estimate?.totals;
 
@@ -248,12 +268,18 @@ export default function TrafficAgentPage() {
         {junctions.length === 0 && <div className="ta-inline-note"><Clock3 size={15}/> No junction is registered yet. Select or register a junction to run the operations workflow.</div>}
       </div>
 
-      {loading && <InlineLoadingIndicator label="Analysing traffic evidence" />}
+      <aside className={`ta-panel ta-visual-card ${loading ? 'is-working' : ''}`} aria-live="polite" aria-busy={loading}>
+        <div className="ta-visual-orbit" aria-hidden="true"><i/><i/><i/><div className="ta-visual-core"><Bot size={46}/></div></div>
+        <h2>{loading ? 'Analysing traffic evidence' : error ? 'Analysis needs attention' : workflow ? 'Analysis available' : 'Traffic intelligence'}</h2>
+        <p>{loading ? 'Waiting for the analysis response. Your signal draft will appear here when ready.' : workflow ? 'Review the results and candidate signal plan below.' : 'Use the latest Traffic Lab report to prepare an operator-reviewed recommendation.'}</p>
+        {loading && <div className="ta-visual-progress" aria-hidden="true"><i/></div>}
+        {!loading && <span className="ta-visual-note"><ShieldCheck size={18}/> Operator approval required</span>}
+      </aside>
       {error && <div className="ta-error-note" role="alert"><XCircle size={15}/><span>{error}</span></div>}
     </section>
 
     {workflow && <>
-      <div className="ta-results-heading"><div><span>RESULTS</span><h2>Analysis, plan and forecast</h2></div><span className="ta-result-mode">AGENT ANALYSIS</span></div>
+      <div className="ta-results-heading"><div><span>RESULTS</span><h2>Analysis, plan and forecast</h2></div><span className="ta-result-mode">{preview ? 'LOCAL ESTIMATE · NOT APPROVABLE' : 'AGENT ANALYSIS'}</span></div>
       <section className="ta-metrics-grid">
         <article className="ta-metric-card ta-metric-primary"><span>ESTIMATED CO₂</span><strong>{emissions ? `${Number(emissions.co2_g || 0).toLocaleString(undefined, { maximumFractionDigits: 1 })} g` : '—'}</strong><small>Tailpipe proxy · indicative factors</small><Leaf size={19}/></article>
         <article className="ta-metric-card"><span>ESTIMATED NOx</span><strong>{emissions ? `${Number(emissions.nox_g || 0).toFixed(3)} g` : '—'}</strong><small>Vehicle class × corridor distance</small><Wind size={18}/></article>
@@ -267,7 +293,7 @@ export default function TrafficAgentPage() {
           <div className="ta-plan-summary"><div><small>Cycle length</small><b>{plan?.cycle_seconds || cycleSeconds}s</b></div><div><small>Phases</small><b>{plan?.phases?.length || 0}</b></div><div><small>Junction</small><b>{junctions.find((item) => String(item.id) === String(junctionId))?.name || 'Selected road'}</b></div></div>
           <p className="ta-plan-rationale">{plan?.rationale || 'No rationale was returned.'}</p>
           <div className="ta-phase-list">{(plan?.phases || []).map((phase, index) => <div className="ta-phase-row" key={phase.movement || phase.name || index}><div><b>{phase.name || phase.movement}</b><small>Green allocation</small></div><div className="ta-phase-track"><i style={{ width: `${Math.min(100, (Number(phase.green_seconds || 0) / Math.max(1, Number(plan.cycle_seconds || cycleSeconds))) * 100)}%` }}/></div><strong>{phase.green_seconds}s</strong><small>+ {phase.yellow_seconds}s yellow · {phase.all_red_seconds}s all-red</small></div>)}</div>
-          {preview ? null : plan?.id ? plan.status === 'approved' || plan.status === 'rejected' ? <div className="ta-reviewed-note"><CheckCircle2 size={16}/> Operator decision saved: {plan.status}{plan.status === 'approved' && <button onClick={createDispatchPreview} disabled={reviewBusy}>Create dispatch preview</button>}</div> : <div className="ta-review-actions"><div><ShieldCheck size={16}/><span>Human review required<br/><small>Approval records the decision. It does not operate physical lights.</small></span></div><button className="ta-reject-button" onClick={() => reviewPlan('reject')} disabled={reviewBusy}>Reject</button><button className="ta-approve-button" onClick={() => reviewPlan('approve')} disabled={reviewBusy}>{reviewBusy ? <LoaderCircle size={14} className="ta-spin"/> : <Check size={14}/>} Approve draft</button></div> : null}
+          {preview ? null : plan?.id ? plan.status === 'approved' || plan.status === 'rejected' ? <div className="ta-reviewed-note"><CheckCircle2 size={16}/> Operator decision saved: {plan.status}{plan.status === 'approved' && <button onClick={createDispatchPreview} disabled={reviewBusy}>Create dispatch preview</button>}</div> : <div className="ta-review-actions"><div><ShieldCheck size={16}/><span>Human review required<br/><small>Approval records the decision. It does not operate physical lights.</small></span></div><button className="ta-reject-button" onClick={() => reviewPlan('reject')} disabled={reviewBusy || loading}>Reject</button><button className="ta-approve-button" onClick={() => reviewPlan('approve')} disabled={reviewBusy || loading}>{reviewBusy ? <LoaderCircle size={14} className="ta-spin"/> : <Check size={14}/>} Approve draft</button></div> : null}
         </article>
 
         <article className="ta-panel ta-forecast-panel">

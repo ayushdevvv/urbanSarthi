@@ -24,3 +24,18 @@
 .authority-app .sp-page .sp3-chip b { font-size:18px; }
 .authority-app .sp-page .phase-list > div { flex-wrap:wrap; gap:8px; }
 @media(max-width:900px){.authority-app .content .sp-page .signals-grid {grid-template-columns:minmax(0,1fr);} }
+
+/* Split signal workspace: controls left, live scene right. */
+.authority-app .sp-page .sp-split {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start;}
+.authority-app .content .sp-page .sp-split .signals-grid {display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin:0;min-width:0;}
+.authority-app .sp-page .plan-list {max-height:390px;overflow:auto;}
+.authority-app .sp-page .sp-result {min-width:0;position:sticky;top:16px;}
+.authority-app .sp-page .sp-console {grid-template-columns:minmax(0,1fr);}
+.authority-app .sp-page .sp-heads {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}
+.authority-app .sp-page .sp-head {width:auto;min-width:0;}
+.authority-app .sp-page .sp3-stage {height:clamp(360px,48vh,560px);aspect-ratio:auto;}
+.authority-app .sp-page .sp3-bar-right {top:52px;left:12px;right:auto;}
+.authority-app .sp-page .sp3-chips {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));right:12px;gap:6px;}
+.authority-app .sp-page .sp3-chip {min-width:0;}
+.authority-app .sp-page .sp-hero-head {flex-wrap:wrap;}
+@media(max-width:1100px){.authority-app .sp-page .sp-split {grid-template-columns:minmax(0,1fr);}.authority-app .sp-page .sp-result {position:static;}}

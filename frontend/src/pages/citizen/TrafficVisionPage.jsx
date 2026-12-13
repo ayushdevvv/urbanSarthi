@@ -85,6 +85,7 @@ export default function TrafficVisionPage() {
   const [sampleEvery, setSampleEvery] = useState('1');
   const [segmentDistanceKm, setSegmentDistanceKm] = useState('0.5');
   const [approachRoisJson, setApproachRoisJson] = useState('');
+  const [handoff, setHandoff] = useState(Boolean(initialVerifiedReport));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const fileInput = useRef(null);
@@ -103,6 +104,7 @@ export default function TrafficVisionPage() {
     if (mode === 'image' && !(['image/jpeg', 'image/png', 'image/webp'].includes(nextFile.type) || /\.(jpe?g|png|webp)$/i.test(nextFile.name))) { setError('Choose a JPG, PNG or WebP image.'); return; }
     const maxSize = mode === 'video' ? 150 * 1024 * 1024 : 8 * 1024 * 1024;
     if (nextFile.size > maxSize) { setError(`This file exceeds the ${mode === 'video' ? '150 MB' : '8 MB'} upload limit.`); return; }
+    setHandoff(false);
     setFile(nextFile);
     setPreviewUrl(URL.createObjectURL(nextFile));
     setPreviewReport(null);
@@ -111,6 +113,7 @@ export default function TrafficVisionPage() {
   }
 
   function switchMode(nextMode) {
+    setHandoff(false);
     setMode(nextMode);
     setFile(null);
     setPreviewReport(null);
@@ -121,7 +124,7 @@ export default function TrafficVisionPage() {
 
   async function analyzeScene() {
     if (!file) { setError(`Upload a ${mode === 'video' ? 'traffic video' : 'road image'} first.`); return; }
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setHandoff(false);
     setPreviewReport(null);
     let requestSent = false;
     try {
@@ -147,7 +150,11 @@ export default function TrafficVisionPage() {
       setReportRestored(false);
       setReportSavedAt(Date.now());
       // Keep compact evidence in browser storage; annotated base64 frames can be several MB.
-      saveLocalRecord('traffic-lab-last-report', { ...compactReport(analyzedReport), saved_at: analyzedReport.saved_at });
+      const evidence = { ...compactReport(analyzedReport), saved_at: analyzedReport.saved_at };
+      if (isVerifiedTrafficReport(analyzedReport)) {
+        saveLocalRecord('traffic-lab-last-report', evidence);
+        setHandoff(true);
+      }
       if (mode === 'video') {
         saveLatestVisionEvidence({
           source_filename: file.name,
@@ -162,8 +169,8 @@ export default function TrafficVisionPage() {
     } catch (e) {
       if (report) setReportRestored(true);
       if (requestSent) {
-        setPreviewReport(makeTrafficRecoveryReport(mode, confidence, file.name));
-        setError('');
+        setPreviewReport(null);
+        setError(e?.message || 'Analysis failed. Retry before sending evidence to the agent.');
       } else {
         setError(e?.message || 'Please check the selected file and settings.');
       }
@@ -177,7 +184,7 @@ export default function TrafficVisionPage() {
     const link = document.createElement('a'); link.href = href; link.download = `urbansarthi-traffic-report-${Date.now()}.json`; link.click(); URL.revokeObjectURL(href);
   }
 
-  return <main className="ul-lab">
+  return <main className="ul-lab ul-readable-lab">
     <header className="ul-page-head">
       <div>
         <div className="ul-overline"><span className="ul-orbit"/> URBANSARTHI / TRAFFIC WORKSPACE</div>
@@ -248,7 +255,7 @@ export default function TrafficVisionPage() {
         <p>Your latest road analysis can be reviewed by the operations assistant. It can estimate corridor emissions, prepare signal timings and run a 60-minute forecast for operator review.</p>
         <div className="ul-handoff-points"><span>Evidence inspection</span><span>Signal-plan drafting</span><span>60-minute forecast</span><span>Human approval</span></div>
       </div>
-      <Link className="ul-agent-handoff-button" to="/authority/traffic-agent">Open Traffic Agent <ArrowUpRight size={17}/></Link>
+      {handoff && report && !busy ? <Link className="ul-agent-handoff-button" to="/authority/traffic-agent" state={{ evidence: compactReport(report), savedAt: reportSavedAt }}>Analyse {vehicleTotal} detected vehicles with agent <ArrowUpRight size={17}/></Link> : <span>Complete a successful detection to send evidence.</span>}
     </section>
     <footer className="ul-lab-footer"><div><ShieldCheck size={14}/><span>Road evidence</span><i/> <span>Operator-reviewed decisions</span></div><span>URBANSARTHI · TRAFFIC INTELLIGENCE</span></footer>
   </main>;

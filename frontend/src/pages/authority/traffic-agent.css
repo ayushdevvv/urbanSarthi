@@ -263,3 +263,23 @@
 @media(max-width:620px){.ta-entry-loading{align-items:flex-start;padding:16px}.ta-entry-progress{display:none}.ta-entry-loading>div>b{font-size:13px}}
 
 .main:has(.traffic-agent-page),.main:has(.traffic-agent-page) .content,.dark .main:has(.traffic-agent-page),.dark .main:has(.traffic-agent-page) .content{background:#fff!important}.traffic-agent-page{max-width:920px;margin:auto;background:#fff}.traffic-agent-page .ta-hero,.traffic-agent-page .ta-workspace-grid{grid-template-columns:minmax(0,1fr)}.traffic-agent-page .ta-hero-status{display:none}.traffic-agent-page .ta-panel{box-shadow:none}.traffic-agent-page .ta-hero h1{font-size:32px}
+
+/* Readable operator workspace, scoped to Traffic Agent. */
+.traffic-agent-page{max-width:1440px;color:#172e25;font-size:16px}
+.traffic-agent-page .ta-hero h1{font-size:clamp(34px,4vw,48px);letter-spacing:-1.4px}
+.traffic-agent-page .ta-hero-copy>p,.traffic-agent-page p{font-size:16px;line-height:1.65;color:#42574c}
+.traffic-agent-page .ta-workspace-grid{grid-template-columns:minmax(0,1.25fr) minmax(280px,.75fr);gap:22px;align-items:start}
+.traffic-agent-page .ta-panel{border:1px solid #dce5df;border-radius:18px;box-shadow:0 4px 18px #183b2410;padding:24px}
+.traffic-agent-page .ta-panel-heading h2,.traffic-agent-page .ta-results-heading h2{font-size:23px;line-height:1.25}
+.traffic-agent-page :is(small,label,button,select,input,textarea,.ta-inline-link,.ta-phase-row,.ta-chart-axis){font-size:14px!important;line-height:1.5}
+.traffic-agent-page small{color:#4b6255}
+.traffic-agent-page :is(.ta-panel-heading>div>span,.ta-eyebrow,.ta-result-mode,.ta-plan-status,.ta-metric-card>span){font-size:12px;letter-spacing:.5px}
+.traffic-agent-page :is(.ta-source-metrics b,.ta-plan-summary b,.ta-forecast-kpis b){font-size:22px;overflow-wrap:anywhere}
+.traffic-agent-page .ta-metric-card{padding:20px;border-radius:16px;min-width:0}
+.traffic-agent-page .ta-metric-card strong{font-size:clamp(24px,2.5vw,34px)}
+.traffic-agent-page :is(button,select,input,textarea){min-height:44px}
+.traffic-agent-page .ta-visual-card{text-align:center;display:flex;align-items:center;flex-direction:column;justify-content:center;min-height:350px;background:#f8fbf9}
+.ta-visual-card h2{font-size:24px;margin:18px 0 4px}.ta-visual-card p{max-width:340px;margin:8px 0 20px}.ta-visual-note{display:flex;align-items:center;gap:8px;color:#286043;font-size:14px;font-weight:650}
+.ta-visual-orbit{position:relative;width:148px;height:148px;display:grid;place-items:center}.ta-visual-orbit>i{position:absolute;inset:0;border:1px solid #b8d5c5;border-radius:50%}.ta-visual-orbit>i:nth-child(2){inset:12px}.ta-visual-orbit>i:nth-child(3){inset:24px}.ta-visual-core{display:grid;place-items:center;width:82px;height:82px;border-radius:24px;background:#e0efe5;color:#24613e;z-index:1}.is-working .ta-visual-orbit>i:first-child{border:3px solid transparent;border-top-color:#27834e;border-right-color:#27834e;animation:ta-orbit-spin 1.8s linear infinite}.is-working .ta-visual-orbit>i:nth-child(2){animation:ta-orbit-pulse 1.7s ease-in-out infinite}.ta-visual-progress{height:6px;width:85%;background:#dce9e0;border-radius:9px;overflow:hidden}.ta-visual-progress i{display:block;width:35%;height:100%;background:#27834e;border-radius:9px;animation:ta-sweep 1.5s ease-in-out infinite alternate}@keyframes ta-orbit-spin{to{transform:rotate(360deg)}}@keyframes ta-orbit-pulse{50%{transform:scale(1.1);opacity:.4}}@keyframes ta-sweep{to{transform:translateX(185%)}}
+@media(max-width:850px){.traffic-agent-page .ta-workspace-grid{grid-template-columns:1fr}.traffic-agent-page .ta-panel{padding:18px}.traffic-agent-page .ta-visual-card{min-height:280px}}
+@media(prefers-reduced-motion:reduce){.ta-visual-orbit>i,.ta-visual-progress i{animation:none!important}}

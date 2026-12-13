@@ -208,11 +208,11 @@ export default function SignalPlansPage() {
     <PageIntro eyebrow="TRAFFIC SYSTEMS / SIGNAL PLANS" title="Traffic Signal Plans" description="Explore junction timing strategies, watch every phase change on a live 3D junction, and publish a reviewed what if scenario to Traffic Simulation. Nothing is sent to physical traffic lights." action={<>
       <button className="utility" onClick={openSimulation}><Play size={14} /> Open simulation</button>
       <button className="utility" onClick={refreshPlans} disabled={refreshing}><RefreshCw size={14} className={refreshing ? 'monitor-spin' : ''} /> Refresh plans</button>
-      <button className="primary" onClick={simulateSelected} disabled={busy || !selected}>{busy ? <LoaderCircle size={15} className="monitor-spin" /> : <Play size={15} />}{busy ? 'Applying' : 'Apply selected plan'}</button>
+
     </>} />
     {notice && <div className="notice"><Check size={15} />{notice}</div>}
 
-    <div className="signals-grid">
+    <div className="sp-split"><div className="signals-grid">
       <section className="panel plan-list"><div className="panel-head"><div><div className="eyebrow">AVAILABLE SCENARIOS</div><h3>Timing strategies</h3></div><button className="icon-btn" onClick={refreshPlans} aria-label="Refresh plans"><SlidersHorizontal size={16} /></button></div>
         {list.length ? list.map(function renderPlan(plan) {
           return <button className={`plan ${selected?.id === plan.id ? 'selected' : ''}`} key={plan.id} disabled={busy} onClick={function pick() { pickPlan(plan.id); }}><span className="radio-dot" /><span className="plan-copy"><b>{planLabel(plan)}</b><small>Junction {plan.junction_id}</small></span><span className="impact"><b>{seconds(plan.cycle_seconds)} cycle</b><small>{plan.status === 'reference' ? 'Preset simulation' : plan.status}</small></span></button>;
@@ -230,7 +230,7 @@ export default function SignalPlansPage() {
         </> : <EmptyState title="No scenario selected" description="Connect a junction and create a timing scenario to preview its phase timings." />}
       </section>
     </div>
-    <div className="sp-result" aria-busy={applying}>{applying ? <div className="sp-loading" role="status"><LoaderCircle className="monitor-spin" size={30}/> Applying signal timing…</div> : !appliedPlan ? <div className="sp-loading">Select a timing strategy above and apply it to start the junction simulation.</div> : <>
+    <div className="sp-result" aria-busy={applying}>{applying ? <div className="sp-loading" role="status"><LoaderCircle className="monitor-spin" size={30}/> Applying signal timing…</div> : !appliedPlan ? <div className="sp-loading">Select a timing strategy on the left and apply it to start the junction simulation.</div> : <>
 {appliedPlan ? <section className="sp-hero" aria-label="Live 3D signal preview">
       <div className="sp-hero-head">
         <div className="sp-hero-title">
@@ -260,6 +260,6 @@ export default function SignalPlansPage() {
         </div>
       </div>
     </section> : null}
-</>}</div>
+</>}</div></div>
   </main>;
 }

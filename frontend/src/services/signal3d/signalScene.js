@@ -13,7 +13,7 @@ import { signalStateAt, nextGreenStart } from '../trafficSignalMotion.js';
 
 const HALF = 22;
 const ARM = 480;
-const STOP = 26;
+const STOP = 29;
 const LANES = [7.5, 16.5];
 const BRAKE = 34;
 const ACCEL = 20;
@@ -104,10 +104,12 @@ function windowTexture() {
 
 export function createSignalScene(container, options = {}) {
   const small = window.matchMedia && window.matchMedia('(max-width: 760px)').matches;
-  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.0;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.domElement.className = 'sp3-canvas';
   container.appendChild(renderer.domElement);
@@ -145,6 +147,10 @@ export function createSignalScene(container, options = {}) {
   scene.add(new THREE.HemisphereLight(0xffffff, 0xb4a58a, 1.7));
   const moon = new THREE.DirectionalLight(0xfff4db, 2.0);
   moon.position.set(-200, 320, 160);
+  moon.castShadow = true;
+  moon.shadow.mapSize.set(2048, 2048);
+  Object.assign(moon.shadow.camera, {left:-180,right:180,top:180,bottom:-180,near:1,far:800});
+  moon.shadow.bias = -0.0004;
   scene.add(moon);
 
   // Ground, roads and sidewalks.
@@ -154,11 +160,19 @@ export function createSignalScene(container, options = {}) {
   root.add(floor);
   track(floor.geometry);
 
-  const roadMat = track(new THREE.MeshStandardMaterial({ color: 0x555b60, roughness: 0.9, metalness: 0.0, envMapIntensity: 0.45 }));
+  const asphalt = document.createElement('canvas'); asphalt.width = asphalt.height = 256;
+  const ctx = asphalt.getContext('2d'); const pixels = ctx.createImageData(256,256); const noise = makeRandom(81);
+  for(let i=0;i<pixels.data.length;i+=4){ const v=105+Math.floor(noise()*55); pixels.data.set([v,v,v-3,255],i); }
+  ctx.putImageData(pixels,0,0);
+  const asphaltTex = track(new THREE.CanvasTexture(asphalt)); asphaltTex.wrapS=asphaltTex.wrapT=THREE.RepeatWrapping; asphaltTex.repeat.set(100,5); asphaltTex.colorSpace=THREE.SRGBColorSpace;
+  const roadMat = track(new THREE.MeshStandardMaterial({ color: 0x9b9b9b, map: asphaltTex, roughness: 0.95, metalness: 0.0, envMapIntensity: 0.45 }));
   const roadA = new THREE.Mesh(track(new THREE.BoxGeometry(ARM * 2, 1, HALF * 2)), roadMat);
   roadA.position.y = 0;
   const roadB = new THREE.Mesh(track(new THREE.BoxGeometry(HALF * 2, 1, ARM * 2)), roadMat);
   roadB.position.y = 0.01;
+  roadA.receiveShadow = roadB.receiveShadow = true;
+  const crossTexture = track(asphaltTex.clone()); crossTexture.repeat.set(5,100); crossTexture.needsUpdate=true;
+  roadB.material=track(roadMat.clone()); roadB.material.map=crossTexture;
   root.add(roadA, roadB);
 
   const walkMat = track(new THREE.MeshStandardMaterial({ color: 0xc8bba8, roughness: 0.85, metalness: 0.05, envMapIntensity: 0.3 }));
@@ -212,6 +226,19 @@ export function createSignalScene(container, options = {}) {
   });
   root.add(dashMesh);
 
+  // Alternating black and white kerbs, common on Indian urban roads.
+  const kerbGeo = track(new THREE.BoxGeometry(3.8, 0.55, 0.65));
+  const kerbMats = [0x252525, 0xf1eee5].map(color => track(new THREE.MeshStandardMaterial({color, roughness:0.9})));
+  APPROACHES.forEach(ap => {
+    for (let i=0;i<38;i++) {
+      const p=pointOn(ap,-HALF-5-i*4,HALF+0.35);
+      const k=new THREE.Mesh(kerbGeo,kerbMats[i%2]);
+      k.position.set(p[0],0.95,p[1]);
+      k.rotation.y=ap.d[0]===0?Math.PI/2:0;
+      root.add(k);
+    }
+  });
+
   // Zebra crossings.
   const zebras = [];
   APPROACHES.forEach(function each(ap) {
@@ -220,7 +247,7 @@ export function createSignalScene(container, options = {}) {
       zebras.push({ x: p[0], z: p[1], yaw: Math.atan2(ap.d[0], ap.d[1]) });
     }
   });
-  const zebraMesh = new THREE.InstancedMesh(track(new THREE.BoxGeometry(1.1, 0.1, 3.2)), track(new THREE.MeshBasicMaterial({ color: 0xcfe0f2, toneMapped: false, transparent: true, opacity: 0.95 })), zebras.length);
+  const zebraMesh = new THREE.InstancedMesh(track(new THREE.BoxGeometry(1.1, 0.1, 3.2)), track(new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, transparent: true, opacity: 0.95 })), zebras.length);
   zebras.forEach(function set(d, i) {
     mtx.compose(new THREE.Vector3(d.x, 0.55, d.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), d.yaw), new THREE.Vector3(1, 1, 1));
     zebraMesh.setMatrixAt(i, mtx);
@@ -248,6 +275,7 @@ export function createSignalScene(container, options = {}) {
     mtx.compose(new THREE.Vector3(t.x, 1.1 + t.h / 2, t.z), new THREE.Quaternion(), new THREE.Vector3(t.w, t.h, t.d));
     towerMesh.setMatrixAt(i, mtx);
   });
+  towerMesh.castShadow = true; towerMesh.receiveShadow = true;
   root.add(towerMesh);
   const capMat = track(new THREE.MeshBasicMaterial({ color: 0xf4f4ed, toneMapped: false }));
   const capMesh = new THREE.InstancedMesh(towerGeo, capMat, towers.length);
@@ -366,7 +394,7 @@ export function createSignalScene(container, options = {}) {
     board.add(face);
     root.add(board);
 
-    const stripMat = track(new THREE.MeshBasicMaterial({ color: COLORS.red, toneMapped: false }));
+    const stripMat = track(new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
     const strip = new THREE.Mesh(stopGeo, stripMat);
     strip.rotation.x = -Math.PI / 2;
     const sp = pointOn(ap, -STOP, 11);
@@ -487,7 +515,9 @@ export function createSignalScene(container, options = {}) {
   const headMat = track(new THREE.MeshBasicMaterial({ color: 0xfff6dc, toneMapped: false }));
   const tailOff = track(new THREE.MeshStandardMaterial({ color: 0x5a0d0d, emissive: 0xff1c1c, emissiveIntensity: 0.9 }));
   const tailOn = track(new THREE.MeshBasicMaterial({ color: 0xff3030, toneMapped: false }));
-  const accentMats = ACCENTS.map(function mk(c) { return track(new THREE.MeshBasicMaterial({ color: c, toneMapped: false })); });
+  const accentMats = ACCENTS.map(function mk(c) { return track(new THREE.MeshStandardMaterial({ color: c, roughness: 0.42, metalness: 0.25 })); });
+  const wheelGeo = track(new THREE.CylinderGeometry(0.36,0.36,0.22,12));
+  const wheelMat = track(new THREE.MeshStandardMaterial({color:0x222222,roughness:0.95}));
   const vehicles = [];
   const vRand = makeRandom(23);
   const actors = new THREE.Group();
@@ -529,6 +559,11 @@ export function createSignalScene(container, options = {}) {
     trail.position.set(0, 0.68, -type.len / 2);
     trail.scale.set(type.w * 0.8, 1, 1);
     group.add(body, cabin, accent, trail, ...tails, ...heads);
+    body.castShadow = cabin.castShadow = true;
+    for(const side of [-1,1]) for(const axle of [-1,1]) {
+      const wheel = new THREE.Mesh(wheelGeo,wheelMat); wheel.rotation.z=Math.PI/2;
+      wheel.position.set(side*type.w*0.47,0.38,axle*type.len*0.32); group.add(wheel);
+    }
     actors.add(group);
     const lane = LANES[laneIndex];
     return {
@@ -628,7 +663,7 @@ export function createSignalScene(container, options = {}) {
     if (name === 'top') return { pos: new THREE.Vector3(0, r * 2.1, 1), target: new THREE.Vector3(0, 0, 0), rotate: false };
     if (name === 'pole') return { pos: new THREE.Vector3(58, 17, -92), target: new THREE.Vector3(13, 7, -26), rotate: false };
     if (name === 'driver') return { pos: new THREE.Vector3(11, 4.2, -150), target: new THREE.Vector3(11, 5.5, -20), rotate: false };
-    const sph = new THREE.Spherical(r * 1.25, name === 'orbit' ? 1.0 : 0.98, name === 'orbit' ? 0.5 : 0.62);
+    const sph = new THREE.Spherical(r * 1.25, name === 'orbit' ? 1.0 : 0.70, name === 'orbit' ? 0.5 : 0.62);
     return { pos: new THREE.Vector3().setFromSpherical(sph), target: new THREE.Vector3(0, 0, 0), rotate: name === 'orbit' };
   }
   function setView(name, instant) {
