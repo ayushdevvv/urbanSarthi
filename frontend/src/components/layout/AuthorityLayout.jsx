@@ -1,3 +1,4 @@
+import './authority-readable.css';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Activity, Bell, Bot, Camera, House, Leaf, Menu, Moon, RadioTower, Sun, Wind, Network, SlidersHorizontal } from 'lucide-react';
