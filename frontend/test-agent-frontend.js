@@ -23,7 +23,7 @@ for (const [route, component] of [
 ]) assert(app.includes(`path="${route}"`) && app.includes(`<${component}`), `${route} page must be registered`);
 assert(app.includes('Navigate to="control"'), 'Authority workspace must open on City overview');
 assert(app.includes('path="traffic-model" element={<Navigate to="/authority/traffic-lab" replace />}'), 'Legacy traffic-model URL must open the OpenCV/YOLO Traffic Lab');
-assert(app.includes('path="signal-plans" element={<Navigate to="/authority/digital-twin" replace />}'), 'Legacy signal-plan URL must open Digital Twin');
+assert(app.includes('path="signal-plans" element={<SignalPlansPage />}'), 'Signal-plan URL must open dedicated plans page');
 console.log('✓ Traffic-first route structure and legacy route repairs verified');
 
 const layout = read('src/components/layout/AuthorityLayout.jsx');

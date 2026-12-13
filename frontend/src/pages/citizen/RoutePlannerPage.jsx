@@ -13,6 +13,7 @@ const formatDuration = (seconds) => seconds == null ? '—' : seconds >= 3600 ? 
 const formatDistance = (meters) => meters == null ? '—' : meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`;
 const formatCO2 = (grams) => grams == null || !Number.isFinite(Number(grams)) ? 'Not available' : Number(grams) >= 1000 ? `${(Number(grams) / 1000).toFixed(2)} kg` : `${Math.round(Number(grams))} g`;
 
+const vehiclePolicies = { general: {label:'Car', preference:'balanced', backend:'general'}, city_bus:{label:'City bus',preference:'shortest',backend:'general'}, school_bus:{label:'School bus',preference:'cleanest',backend:'school_bus'}, school_van:{label:'School van',preference:'balanced',backend:'school_bus'}, ambulance:{label:'Ambulance',preference:'fastest',backend:'ambulance'}, pedestrian:{label:'Pedestrian',preference:'shortest',backend:'pedestrian'}, delivery_fleet:{label:'Delivery van',preference:'fastest',backend:'delivery_fleet'} };
 const routePalette = ['#26764f', '#2a6f5a', '#b17b3d', '#497d78', '#806c98'];
 const routeIdentity = (route) => route?.id ?? `${route?.mode}-${route?.label}`;
 let geocodeQueue = Promise.resolve();
@@ -56,9 +57,7 @@ function sortRouteOptions(routes = [], preference = 'balanced', journeyProfile =
   };
   source.sort((a, b) => {
     const ar = a.route, br = b.route;
-    const aMatchesPreference = ar.preference_match === preference;
-    const bMatchesPreference = br.preference_match === preference;
-    if (aMatchesPreference !== bMatchesPreference) return aMatchesPreference ? -1 : 1;
+    // Rank actual metrics before provider labels.
     if (preference === 'fastest') {
       return finiteMetric(ar, 'duration_seconds') - finiteMetric(br, 'duration_seconds')
         || finiteMetric(ar, 'distance_meters') - finiteMetric(br, 'distance_meters') || a.index - b.index;
@@ -73,7 +72,7 @@ function sortRouteOptions(routes = [], preference = 'balanced', journeyProfile =
       return pollutionOrder || finiteMetric(ar, 'estimated_co2_grams') - finiteMetric(br, 'estimated_co2_grams')
         || finiteMetric(ar, 'duration_seconds') - finiteMetric(br, 'duration_seconds') || a.index - b.index;
     }
-    const weights = { school_bus: [0.25, 0.60, 0.15], pedestrian: [0.18, 0.72, 0.10], delivery_fleet: [0.55, 0.20, 0.25], general: [0.40, 0.35, 0.25] };
+    const weights = { school_bus: [0.25, 0.60, 0.15], school_van: [0.35, 0.50, 0.15], city_bus: [0.45, 0.35, 0.20], pedestrian: [0.18, 0.72, 0.10], delivery_fleet: [0.55, 0.20, 0.25], general: [0.40, 0.35, 0.25] };
     const [timeWeight, pollutionWeight, co2Weight] = weights[journeyProfile] || weights.general;
     const score = (route) => pollutionValues.length
       ? timeWeight * rangeScore(finiteMetric(route, 'duration_seconds'), timeValues)
@@ -91,7 +90,7 @@ function sortRouteOptions(routes = [], preference = 'balanced', journeyProfile =
       : distinctMappedCount < 2
         ? (route.label && route.label !== 'Mapped road alternative' ? route.label : 'Mapped road route')
         : index === 0
-          ? (preference === 'fastest' ? 'Fastest route' : preference === 'shortest' ? 'Shortest route' : preference === 'cleanest' ? (route.pollution_score == null ? 'Lowest CO₂ route' : 'Lowest-impact route') : 'Recommended balance')
+          ? (preference === 'fastest' ? 'Fastest route' : preference === 'shortest' ? 'Shortest route' : preference === 'cleanest' ? (route.pollution_score == null ? 'Best available alternative' : 'Lowest-impact route') : 'Recommended balance')
           : `Alternative route ${index + 1}`,
     preference_rank: `${preference}-#${index + 1}`,
   }));
@@ -190,6 +189,7 @@ export default function RoutePlannerPage({ embedded = false }) {
     catch { setNearbyPlaces([]); } finally { setNearbyBusy(false); }
   }, [destination.latitude, destination.longitude, destination.resolved, nearbyKind]);
   async function plan(requestedPreference = preference) {
+    if(journeyProfile==='ambulance') requestedPreference='fastest';
     const runId = ++planRunRef.current;
     const originQuery = origin.label.trim();
     const destinationQuery = destination.label.trim();
@@ -220,7 +220,7 @@ export default function RoutePlannerPage({ embedded = false }) {
       const requestBody = {
         origin_latitude: Number(resolvedOrigin.latitude), origin_longitude: Number(resolvedOrigin.longitude),
         destination_latitude: Number(resolvedDestination.latitude), destination_longitude: Number(resolvedDestination.longitude),
-        origin_label: resolvedOrigin.label, destination_label: resolvedDestination.label, preference: requestedPreference, modes: [mode], journey_profile: journeyProfile,
+        origin_label: resolvedOrigin.label, destination_label: resolvedDestination.label, preference: requestedPreference, modes: [mode], journey_profile: vehiclePolicies[journeyProfile].backend,
       };
 
       // Query the configured backend and browser-accessible OSM routing in
@@ -285,7 +285,7 @@ export default function RoutePlannerPage({ embedded = false }) {
         ...route,
         id: route.id || `route-${mode}-${index}-${Math.round(Number(route.distance_meters) || 0)}-${Math.round(Number(route.duration_seconds) || 0)}`,
       }));
-      const orderedRoutes = sortRouteOptions(identifiedRoutes, requestedPreference, journeyProfile);
+      const orderedRoutes = sortRouteOptions(identifiedRoutes.map(r => ({...r, estimated_co2_grams: mode === 'driving' && journeyProfile !== 'general' ? null : r.estimated_co2_grams})), requestedPreference, journeyProfile);
       const orderedPayload = {
         ...(payload || {}),
         routes: orderedRoutes,
@@ -328,7 +328,7 @@ export default function RoutePlannerPage({ embedded = false }) {
     coordinates: route.geometry?.coordinates?.map?.(([lon, lat]) => ({ lat, lng: lon })) || [],
   }));
   const mappedRoutes = displayRoutes.filter((route) => (route.geometry?.coordinates || []).length > 1 && route.data_quality === 'road-network-route');
-  const emissionValues = displayRoutes.map((route) => Number(route.estimated_co2_grams)).filter((value) => Number.isFinite(value));
+  const emissionValues = displayRoutes.filter(r=>r.estimated_co2_grams!=null).map((route) => Number(route.estimated_co2_grams)).filter((value) => Number.isFinite(value));
   const lowestEmission = emissionValues.length ? Math.min(...emissionValues) : null;
   const highestEmission = emissionValues.length ? Math.max(...emissionValues) : null;
   const selectedEmission = selectedRoute?.estimated_co2_grams == null ? null : Number(selectedRoute.estimated_co2_grams);
@@ -344,7 +344,7 @@ export default function RoutePlannerPage({ embedded = false }) {
       <div className="route-location-actions"><button className="text-action coordinate-toggle" onClick={() => setShowCoords(!showCoords)}>{showCoords ? 'Hide' : 'Edit'} map coordinates</button><button className="text-action" type="button" onClick={useCurrentLocation} disabled={currentLocationBusy}><LocateFixed size={14}/>{currentLocationBusy ? 'Finding location…' : 'Use my location'}</button></div>{isResolving && <small className="route-resolving"><Search size={12}/> Finding mapped place…</small>}
       {showCoords && <div className="coordinates-grid">{[['origin','latitude','Origin latitude'],['origin','longitude','Origin longitude'],['destination','latitude','Destination latitude'],['destination','longitude','Destination longitude']].map(([key,field,label])=><label key={label}>{label}<input type="number" step="any" value={key==='origin'?origin[field]:destination[field]} onChange={(e)=>updatePoint(key,field,e.target.value)} required/></label>)}</div>}
       <div className="field-label">ROUTE PREFERENCE</div><div className="route-pref-options">{[['fastest','Fastest',Clock],['balanced','Balanced',Route],['cleanest','Cleanest',Leaf]].map(([value,label,Icon])=><button type="button" key={value} className={preference===value?'selected':''} disabled={busy} onClick={()=>setPreference(value)}><Icon size={14}/>{label}</button>)}</div>
-      <label className="mode-select">Travel mode<select value={mode} onChange={(e)=>setMode(e.target.value)}><option value="driving">Driving</option><option value="walking">Walking</option><option value="cycling">Cycling</option></select></label><label className="mode-select journey-profile-select">Journey profile<select value={journeyProfile} onChange={(e)=>{const value=e.target.value;setJourneyProfile(value);if(value==='ambulance')setPreference('fastest');}}><option value="general">General citizen</option><option value="school_bus">School bus</option><option value="ambulance">Ambulance</option><option value="pedestrian">Pedestrian</option><option value="delivery_fleet">Delivery fleet</option></select></label>{journeyProfile==='ambulance'&&<small className="mobile-route-policy"><Siren size={12}/> Emergency policy: fastest mapped route takes priority. Air quality remains secondary information.</small>}
+      <label className="mode-select">Travel mode<select value={mode} onChange={(e)=>setMode(e.target.value)}><option value="driving">Driving</option><option value="walking">Walking</option><option value="cycling">Cycling</option></select></label><label className="mode-select journey-profile-select">Journey profile<select value={journeyProfile} onChange={(e)=>{const value=e.target.value;planRunRef.current++;setResult(null);setSelectedRouteId(null);setJourneyProfile(value);setMode(value==='pedestrian'?'walking':'driving');setPreference(vehiclePolicies[value].preference);}}>{Object.entries(vehiclePolicies).map(([id,p])=><option key={id} value={id}>{p.label}</option>)}</select></label><small className="mobile-route-policy">{vehiclePolicies[journeyProfile].label} · {effectivePreference} policy. Road alternatives may overlap; vehicle restrictions and scheduled stops are not verified.</small>{journeyProfile==='ambulance'&&<small className="mobile-route-policy"><Siren size={12}/> Emergency policy: fastest mapped route takes priority. Air quality remains secondary information.</small>}
       <button className="primary full plan-submit" onClick={plan} disabled={busy || isResolving}><Navigation size={16}/>{busy ? 'Updating route…' : 'Show route options'}</button><small className="route-auto-note">Compare driving, walking and cycling paths. For buses and trains, use Public transport.</small>
     </section><section className="panel planner-map-panel"><div className="panel-head"><div><div className="eyebrow">ROUTE MAP</div><h3>{origin.label} → {destination.label}</h3></div><span className={`status-pill ${mappedRoutes.length >= 3 ? 'status-success' : ''}`}>{busy ? 'Checking live routes…' : mappedRoutes.length >= 3 ? '3 road routes mapped' : mappedRoutes.length ? `${mappedRoutes.length} mapped route${mappedRoutes.length === 1 ? '' : 's'}` : result ? 'Distance estimate only' : 'Awaiting route'}</span></div><CityMap markers={markers} route={selectedRoute?.geometry?.coordinates?.map?.(([lon,lat]) => ({lat,lng:lon})) || []} routeOptions={routeOptions} zoom={12}/><div className="route-map-legend">{routeOptions.filter((item) => item.coordinates.length > 1).slice(0, 3).map((item) => <span key={item.id} className={item.selected ? 'active' : ''}><i style={{ background: item.color }} />{item.label}{item.selected && <small>Selected</small>}</span>)}</div><div className="map-foot"><span><MapPin size={13}/> {mappedRoutes.length ? 'Routes follow mapped roads' : 'No road path is available for this estimate'}</span><small>Map data © OpenStreetMap</small></div>{googleMapsUrl && <div className="route-map-actions"><span>{selectedRoute ? `Selected: ${selectedRoute.label || selectedRoute.mode}` : 'Choose a mapped route'}</span><a className="primary" href={googleMapsUrl} target="_blank" rel="noreferrer"><ExternalLink size={14}/> {selectedRoute?.data_quality === 'estimated' ? 'Calculate directions in Google Maps' : 'Open selected route in Google Maps'}</a></div>}</section></div>
     <section className="route-results"><div className="section-heading"><div><div className="eyebrow">ROUTE OPTIONS</div><h3>{result ? (mappedRoutes.length ? `${mappedRoutes.length} mapped road routes` : 'Journey estimate') : 'Compare available journeys'}</h3></div>{result?.public_trip_id && <span className="status-pill">Trip ref {result.public_trip_id}</span>}</div>
@@ -378,13 +378,13 @@ export default function RoutePlannerPage({ embedded = false }) {
           </div>
           <div className="route-carbon-stats"><div><span><Clock size={13}/> ARRIVAL</span><b>{formatDuration(route.duration_seconds)}</b></div><div><span><MapPin size={13}/> DISTANCE</span><b>{formatDistance(route.distance_meters)}</b></div></div>
           {(() => { const air = route.itinerary?.mobile_air_quality_exposure; return <div className={`route-mobile-exposure ${air?.available ? 'measured' : 'uncovered'}`}><div className="route-mobile-exposure-head"><span><Wind size={13}/> BUS-MEASURED PM2.5</span><b>{air?.available ? `${Number(air.average_pm25_ugm3).toFixed(1)} µg/m³` : 'No recent coverage'}</b></div><div className="route-mobile-exposure-stats"><span>{air?.available ? `${Number(air.coverage_percent).toFixed(0)}% route coverage` : `${Number(air?.coverage_percent || 0).toFixed(0)}% sampled`}</span><span>{air?.available ? `${Math.round((air.confidence || 0) * 100)}% confidence` : 'Not ranked as clean air'}</span>{air?.available && <span>{Number(air.estimated_exposure_ugm3_hours).toFixed(2)} µg/m³·h exposure proxy</span>}</div><small>{air?.available ? 'Recent vehicle sensor observations · indicative exposure estimate' : 'Unmonitored road sections are not assumed to have clean air.'}</small></div>; })()}
-          <div className="route-emission-card">
+          <details className="route-carbon-footnote"><summary>Route details</summary><p>{origin.label} → {destination.label} · {vehiclePolicies[journeyProfile].label}</p><p>Provider: {route.provider || 'Not reported'} · Estimated AQI: {route.estimated_aqi ?? 'Unavailable'} · Traffic delay: {route.traffic_delay_seconds > 0 ? formatDuration(route.traffic_delay_seconds) : 'Not confirmed'}</p>{route.itinerary?.steps?.length>0 ? <ol>{route.itinerary.steps.map((step,i)=><li key={i}>{step.name || step.type || 'Continue'} · {formatDistance(step.distance)}</li>)}</ol>:<p>Turn-by-turn directions available via Google Maps for mapped routes.</p>}</details><div className="route-emission-card">
             <div className="route-emission-heading"><span>ESTIMATED TAILPIPE CO₂</span><span className="route-emission-leaf"><Leaf size={17}/></span></div>
             <div className="route-emission-value">{grams == null ? '—' : formatCO2(grams)}</div>
             <div className="route-emission-track"><i style={{ width: `${barWidth}%` }}/></div>
             <div className="route-emission-compare"><span>{isLowest ? 'Carbon advantage' : 'CO₂ downside vs lowest'}</span><b>{grams == null ? 'No estimate' : isLowest ? 'Lowest footprint' : `${formatCO2(downsideGrams)} more${lowest > 0 ? ` · +${delta}%` : ''}`}</b></div>
           </div>
-          <div className="route-carbon-footnote">{mapped ? 'Road-network path' : estimateOnly ? 'Distance/time estimate · no mapped path' : 'Distance estimate'} · {route.mode === 'driving' ? 'Petrol car proxy · 6.5 L/100 km · ≈149 g/km' : route.mode === 'transit' ? 'Transit emissions unavailable' : 'Zero direct tailpipe emissions'}</div>
+          <div className="route-carbon-footnote">{mapped ? 'Road-network path' : estimateOnly ? 'Distance/time estimate · no mapped path' : 'Distance estimate'} · {route.mode === 'driving' ? (journeyProfile==='general'?'Petrol car proxy · 6.5 L/100 km · ≈149 g/km':'Vehicle-specific emissions unavailable') : route.mode === 'transit' ? 'Transit emissions unavailable' : 'Zero direct tailpipe emissions'}</div>
           {route.warnings?.length > 0 && <div className="route-carbon-warning">{route.warnings[0]}</div>}
           <div className="route-carbon-actions"><button className={active ? 'secondary' : 'primary'} onClick={() => selectRoute(route)}>{active ? 'On map' : 'View route'} <ArrowRight size={14}/></button>{mapsUrl && <a className="route-google-link" href={mapsUrl} target="_blank" rel="noreferrer"><ExternalLink size={14}/> {mapped ? 'Google Maps' : 'Calculate in Google Maps'}</a>}</div>
         </article>;

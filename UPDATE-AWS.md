@@ -1,0 +1,8 @@
+# Existing AWS deployment update
+Do not run setup-ec2.sh again. Preserve backend/.env, backend/.venv, PostgreSQL and the existing systemd/Nginx/Certbot configuration. Do not seed synthetic data into the live database.
+
+1. Extract the complete ZIP locally and copy its tracked project files into your existing Git checkout. Do not delete local secrets. Review git status and diff, then commit and push to your existing branch. The separate frontend ZIP is an alternative for frontend-only deployment, but the historical AQI overview needs the backend update.
+2. SSH into EC2, run `cd ~/urbanSathi`, `git status --short`, `git pull --ff-only`. Stop if there are conflicts or local modifications to tracked files. Run `bash deploy/update-existing-ec2.sh`. The script backs up the existing database, installs dependencies, applies migrations and restarts the service. It does not change ingestion keys or GPS privacy settings.
+3. Verify `curl -fsS https://urbansaarthi-api.duckdns.org/readyz` and `curl -fsS https://urbansaarthi-api.duckdns.org/api/v1/iot/latest` locally. Check `sudo journalctl -u urbansaarthi -n 80 --no-pager` if errors occur. Do not share secrets or private GPS coordinates.
+4. Redeploy Vercel with root frontend and VITE_API_URL=https://urbansaarthi-api.duckdns.org/api/v1.
+5. Check Overview, Signal Plans, IoT tracking, and route selection. Existing ESP32 firmware is unchanged. The overview distinguishes modeled US AQI, historical station AQI and recent observations. Real junction congestion and forecasts still require traffic observations; no synthetic data is injected. The older archive contains the same historical seed and freshness filters.

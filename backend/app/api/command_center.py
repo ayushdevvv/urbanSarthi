@@ -1,6 +1,6 @@
 from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, select, or_
 from sqlalchemy.orm import Session
 from app.db import get_db
 from app.dependencies import require_roles
@@ -26,15 +26,20 @@ def command_overview(db: Session = Depends(get_db), user=Depends(require_roles("
         if observation.junction_id and observation.junction_id not in latest_by_junction:
             latest_by_junction[observation.junction_id] = observation
     congestion_scores = [o.congestion_score for o in latest_by_junction.values() if o.congestion_score is not None]
-    alerts = list(db.scalars(select(CityAlert).where(CityAlert.status == "active").order_by(CityAlert.severity.desc(), CityAlert.created_at.desc()).limit(100)))
+    alerts = list(db.scalars(select(CityAlert).where(CityAlert.status == "active", CityAlert.starts_at <= now, or_(CityAlert.ends_at.is_(None), CityAlert.ends_at > now)).order_by(CityAlert.severity.desc(), CityAlert.created_at.desc()).limit(100)))
     aqi_rows = list(db.scalars(select(AqiObservation).where(AqiObservation.observed_at >= hour_cutoff).order_by(AqiObservation.observed_at.desc()).limit(1000)))
     latest_aqi: dict[str, AqiObservation] = {}
     for row in aqi_rows:
         key = row.external_station_id or row.station_name
         if key not in latest_aqi:
             latest_aqi[key] = row
-    source_statuses = list(db.scalars(select(DataSource.status, func.count(DataSource.id)).group_by(DataSource.status)))
+    source_statuses = db.execute(select(DataSource.status, func.count(DataSource.id)).group_by(DataSource.status)).all()
     source_counts = {status: count for status, count in source_statuses}
+    historical = list(db.scalars(select(AqiObservation).where(AqiObservation.aqi.is_not(None)).order_by(AqiObservation.observed_at.desc()).limit(1000)))
+    historical_by_station = {}
+    for row in historical:
+        historical_by_station.setdefault(row.external_station_id or row.station_name, row)
+    historical_rows = list(historical_by_station.values())
     high_congestion = [
         {"junction_id": jid, "name": db.get(Junction, jid).name if db.get(Junction, jid) else None,
          "congestion_score": o.congestion_score, "queue_length_m": o.queue_length_m,
@@ -54,7 +59,7 @@ def command_overview(db: Session = Depends(get_db), user=Depends(require_roles("
         "traffic": {"mean_congestion_score": round(sum(congestion_scores) / len(congestion_scores), 1) if congestion_scores else None,
                     "junctions_high_congestion": high_congestion[:30], "vehicle_count_latest_observations": sum(o.vehicle_count for o in latest_by_junction.values()),
                     "forecasted_junction_count": len(latest_forecast_by_junction)},
-        "air_quality": {"stations_with_recent_data": len(latest_aqi), "mean_aqi": round(sum(r.aqi for r in latest_aqi.values() if r.aqi is not None) / len([r for r in latest_aqi.values() if r.aqi is not None]), 1) if any(r.aqi is not None for r in latest_aqi.values()) else None,
+        "air_quality": {"historical_reference": {"mean_aqi": round(sum(r.aqi for r in historical_rows) / len(historical_rows), 1) if historical_rows else None, "station_count": len(historical_rows), "last_observed_at": historical_rows[0].observed_at.isoformat() if historical_rows else None, "stations": [{"id": r.id, "name": r.station_name, "latitude": r.latitude, "longitude": r.longitude, "aqi": r.aqi, "observed_at": r.observed_at.isoformat(), "source": r.source} for r in historical_rows]}, "stations_with_recent_data": len(latest_aqi), "mean_aqi": round(sum(r.aqi for r in latest_aqi.values() if r.aqi is not None) / len([r for r in latest_aqi.values() if r.aqi is not None]), 1) if any(r.aqi is not None for r in latest_aqi.values()) else None,
                          "last_observed_at": max((r.observed_at for r in latest_aqi.values()), default=None).isoformat() if latest_aqi else None},
         "alerts": {"active_count": len(alerts), "items": [{"id": a.id, "public_id": a.public_id, "title": a.title, "severity": a.severity, "category": a.category, "created_at": a.created_at.isoformat()} for a in alerts[:15]]},
         "data_sources": {"status_counts": source_counts, "configured_sources": sum(source_counts.values()),

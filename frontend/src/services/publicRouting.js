@@ -174,7 +174,7 @@ function normalizeRoute(route, mode, provider, index) {
     estimated_co2_grams: estimateCo2(distance, mode), transfers: 0,
     provider, data_quality: 'road-network-route',
     geometry: { type: 'LineString', coordinates: cleanCoordinates },
-    itinerary: { provider_summary: 'Route geometry follows the provider’s mapped road network. Live traffic is not implied.' },
+    itinerary: { provider_summary: 'Route geometry follows the provider’s mapped road network. Live traffic is not implied.', steps: (route.legs || []).flatMap(leg => leg.steps || []).map(step => ({name:step.name, type:step.maneuver?.type, distance:step.distance})) },
     warnings: ['Travel time is a mapped-network estimate; live traffic may not be included.'],
     provider_rank: index,
   };
@@ -248,7 +248,7 @@ function detourWaypoints(origin, destination) {
 
 async function requestOsrm(base, coords, mode) {
   const url = `${base}/route/v1/driving/${coords}`;
-  const query = new URLSearchParams({ alternatives: '3', overview: 'full', geometries: 'geojson', steps: 'false' });
+  const query = new URLSearchParams({ alternatives: '3', overview: 'full', geometries: 'geojson', steps: 'true' });
   const response = await withTimeout((signal) => fetch(`${url}?${query}`, {
     signal,
     headers: { Accept: 'application/json', 'X-Client-Id': 'UrbanSaarthi' },
@@ -272,7 +272,7 @@ async function requestValhalla(origin, destination, mode, options = {}) {
       method: 'POST', signal,
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Client-Id': 'UrbanSaarthi' },
       body: JSON.stringify({
-        locations, costing, units: 'kilometers', format: 'osrm', shape_format: 'geojson', directions_type: 'none',
+        locations, costing, units: 'kilometers', format: 'osrm', shape_format: 'geojson', directions_type: 'maneuvers',
         alternates: options.via ? 0 : 3,
         ...(options.costingOptions ? { costing_options: { [costing]: options.costingOptions } } : {}),
       }),
