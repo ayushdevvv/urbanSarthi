@@ -247,24 +247,89 @@ function addInstanced(parent, geometry, material, matrices, colors) {
   return mesh;
 }
 
-function makeSignalHead(lensMats) {
+// A realistic three aspect signal head: black backplate with a reflective white border, a shaped
+// housing, a bezel ring and a tunnel visor around each lens, and a domed lens that glows when lit.
+function makeSignalHead(lensMats, shared) {
   const group = new THREE.Group();
-  const housing = new THREE.Mesh(new THREE.BoxGeometry(5.4, 15.5, 4.6), new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.6, metalness: 0.4 }));
+  const frame = new THREE.Mesh(shared.frameGeo, shared.frameMat);
+  frame.position.set(0, 0, -2.5);
+  group.add(frame);
+  const plate = new THREE.Mesh(shared.plateGeo, shared.plateMat);
+  plate.position.set(0, 0, -2.1);
+  plate.castShadow = true;
+  group.add(plate);
+  const housing = new THREE.Mesh(shared.housingGeo, shared.housingMat);
   housing.castShadow = true;
   group.add(housing);
-  const lens = [];
   for (let i = 0; i < 3; i += 1) {
-    const y = 5 - i * 5;
-    const visor = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 1.8, 12, 1, true), new THREE.MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.8, side: THREE.DoubleSide }));
+    const y = 5.6 - i * 5.6;
+    const visor = new THREE.Mesh(shared.visorGeo, shared.visorMat);
     visor.rotation.x = Math.PI / 2;
-    visor.position.set(0, y, 3.1);
+    visor.position.set(0, y + 0.35, 4.2);
     group.add(visor);
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(1.8, 16), lensMats[i]);
-    disc.position.set(0, y, 2.4);
-    group.add(disc);
-    lens.push(disc);
+    const bezel = new THREE.Mesh(shared.bezelGeo, shared.bezelMat);
+    bezel.position.set(0, y, 2.55);
+    group.add(bezel);
+    const dome = new THREE.Mesh(shared.domeGeo, lensMats[i]);
+    dome.position.set(0, y, 2.35);
+    group.add(dome);
   }
   return group;
+}
+
+function makeSignalShared(disposables) {
+  const shared = {
+    frameGeo: new THREE.BoxGeometry(10.6, 22.4, 0.5),
+    frameMat: new THREE.MeshStandardMaterial({ color: 0xf2f4f6, roughness: 0.4, metalness: 0.1, emissive: 0x6c7480, emissiveIntensity: 0.25 }),
+    plateGeo: new THREE.BoxGeometry(9.8, 21.6, 0.8),
+    plateMat: new THREE.MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.75, metalness: 0.2 }),
+    housingGeo: new THREE.BoxGeometry(6.6, 18.6, 5.2),
+    housingMat: new THREE.MeshStandardMaterial({ color: 0x17191d, roughness: 0.5, metalness: 0.55 }),
+    visorGeo: new THREE.CylinderGeometry(2.9, 2.7, 3.2, 20, 1, true),
+    visorMat: new THREE.MeshStandardMaterial({ color: 0x0a0b0d, roughness: 0.85, side: THREE.DoubleSide }),
+    bezelGeo: new THREE.TorusGeometry(2.45, 0.28, 8, 24),
+    bezelMat: new THREE.MeshStandardMaterial({ color: 0x2a2e34, roughness: 0.4, metalness: 0.8 }),
+    domeGeo: new THREE.SphereGeometry(2.3, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+  };
+  shared.domeGeo.rotateX(Math.PI / 2);
+  shared.domeGeo.scale(1, 1, 0.5);
+  Object.keys(shared).forEach(function each(key) { disposables.push(shared[key]); });
+  return shared;
+}
+
+// LED countdown board that shows the seconds left on each signal, like the boards on Indian junctions.
+function makeCountdown(disposables) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 192;
+  canvas.height = 96;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  disposables.push(texture);
+  const COLORS = { green: '#35f08a', yellow: '#ffc233', red: '#ff4a3d' };
+  let last = '';
+  function draw(stage, value) {
+    const key = `${stage}:${value}`;
+    if (key === last) return;
+    last = key;
+    const g = canvas.getContext('2d');
+    g.fillStyle = '#05070a';
+    g.fillRect(0, 0, 192, 96);
+    const color = COLORS[stage] || COLORS.red;
+    g.fillStyle = color;
+    g.shadowColor = color;
+    g.shadowBlur = 16;
+    g.font = '800 70px "Courier New", monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(String(Math.max(0, value)).padStart(2, '0'), 96, 52);
+    g.shadowBlur = 0;
+    g.fillStyle = 'rgba(0,0,0,0.28)';
+    for (let y = 0; y < 96; y += 4) g.fillRect(0, y, 192, 1);
+    texture.needsUpdate = true;
+  }
+  draw('red', 0);
+  return { texture, draw };
 }
 
 export function buildWorld(scene, renderer, options = {}) {
@@ -453,6 +518,16 @@ export function buildWorld(scene, renderer, options = {}) {
   const glowColors = [0xff3b30, 0xffc233, 0x2fe27a];
   const signalGlows = { NS: [[], [], []], EW: [[], [], []] };
   const mastMat = new THREE.MeshStandardMaterial({ color: 0x4b5159, roughness: 0.45, metalness: 0.7 });
+  const signalShared = makeSignalShared(disposables);
+  const countdowns = { NS: makeCountdown(disposables), EW: makeCountdown(disposables) };
+  const boardGeo = new THREE.BoxGeometry(12, 7.6, 2.4);
+  const boardFaceGeo = new THREE.PlaneGeometry(10.4, 5.2);
+  const boardMat = new THREE.MeshStandardMaterial({ color: 0x0c0e12, roughness: 0.5, metalness: 0.5 });
+  const boardFaceMats = {
+    NS: new THREE.MeshBasicMaterial({ map: countdowns.NS.texture, toneMapped: false }),
+    EW: new THREE.MeshBasicMaterial({ map: countdowns.EW.texture, toneMapped: false }),
+  };
+  disposables.push(boardGeo, boardFaceGeo, boardMat, boardFaceMats.NS, boardFaceMats.EW);
   const masts = [
     { key: 'N', base: [104, -130], arm: [-1, 0], lanes: [[70.5, -130], [23.5, -130]] },
     { key: 'S', base: [-104, 130], arm: [1, 0], lanes: [[-70.5, 130], [-23.5, 130]] },
@@ -478,18 +553,44 @@ export function buildWorld(scene, renderer, options = {}) {
     const headSpots = mast.lanes.map(function lift(p) { return [p[0], SIDEWALK + 33.5, p[1]]; });
     headSpots.push([mast.base[0] - face[0] * 2.2, SIDEWALK + 14, mast.base[1] - face[1] * 2.2]);
     for (const spot of headSpots) {
-      const head = makeSignalHead(lensMats[axis]);
+      const head = makeSignalHead(lensMats[axis], signalShared);
       head.position.set(spot[0], spot[1], spot[2]);
       head.rotation.y = yaw;
       root.add(head);
       for (let i = 0; i < 3; i += 1) {
         const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color: glowColors[i], transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
-        sprite.scale.set(14, 14, 1);
-        sprite.position.set(0, 5 - i * 5, 3.4);
+        sprite.scale.set(20, 20, 1);
+        sprite.position.set(0, 5.6 - i * 5.6, 4.6);
         head.add(sprite);
         signalGlows[axis][i].push(sprite);
       }
     }
+    const board = new THREE.Mesh(boardGeo, boardMat);
+    board.position.set(mast.base[0] + mast.arm[0] * 9, SIDEWALK + 47.5, mast.base[1] + mast.arm[1] * 9);
+    board.rotation.y = yaw;
+    board.castShadow = true;
+    const faceMesh = new THREE.Mesh(boardFaceGeo, boardFaceMats[axis]);
+    faceMesh.position.set(0, 0, 1.25);
+    board.add(faceMesh);
+    root.add(board);
+  }
+
+  // Glowing stop lines. Each approach shows the colour its signal is showing right now.
+  const stopStripGeo = new THREE.PlaneGeometry(1, 1);
+  disposables.push(stopStripGeo);
+  const stopStrips = { NS: [], EW: [] };
+  for (const approach of Object.values(APPROACHES)) {
+    const mid = (approach.lanes[0] + approach.lanes[1]) / 2;
+    const stripMat = new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.7, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    disposables.push(stripMat);
+    const strip = new THREE.Mesh(stopStripGeo, stripMat);
+    strip.rotation.x = -Math.PI / 2;
+    const along = approach.stopAlong + (approach.stopAlong < 0 ? -4 : 4);
+    if (approach.vertical) { strip.position.set(mid, 0.42, along); strip.scale.set(94, 2.6, 1); }
+    else { strip.position.set(along, 0.42, mid); strip.scale.set(2.6, 97, 1); strip.rotation.z = 0; }
+    strip.renderOrder = 3;
+    root.add(strip);
+    stopStrips[approach.axis].push(stripMat);
   }
 
   // Lights.
@@ -573,7 +674,8 @@ export function buildWorld(scene, renderer, options = {}) {
     return m;
   }
 
-  function setSignal(axisName, stage) {
+  const STAGE_COLORS = { green: 0x2fe27a, yellow: 0xffc233, red: 0xff3b30 };
+  function setSignal(axisName, stage, remaining) {
     const mats = lensMats[axisName];
     const on = stage === 'green' ? 2 : stage === 'yellow' ? 1 : 0;
     mats.forEach(function set(mat, i) {
@@ -585,6 +687,8 @@ export function buildWorld(scene, renderer, options = {}) {
       const active = i === on;
       list.forEach(function each(sprite) { sprite.material.opacity = active ? 0.95 : 0; });
     });
+    stopStrips[axisName].forEach(function set(mat) { mat.color.setHex(STAGE_COLORS[stage] || STAGE_COLORS.red); });
+    if (Number.isFinite(remaining)) countdowns[axisName].draw(stage, remaining);
   }
 
   function dispose() {

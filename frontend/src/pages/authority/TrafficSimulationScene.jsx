@@ -6,6 +6,7 @@ const VIEWS = [
   { key: 'aerial', label: 'Aerial' },
   { key: 'top', label: 'Top' },
   { key: 'street', label: 'Street' },
+  { key: 'signal', label: 'Signal' },
   { key: 'orbit', label: 'Orbit' },
 ];
 const RATES = [1, 2, 3];
@@ -21,7 +22,7 @@ function demandFor(queue, surge) {
   return (0.08 + 0.32 * load) * (surge ? 1.18 : 1);
 }
 
-export default function TrafficSimulationScene({ roads = [], frame, scenario = 'baseline', signalPlan = null, playing = false, areaName = 'Selected area' }) {
+export default function TrafficSimulationScene({ roads = [], frame, scenario = 'baseline', signalPlan = null, playing = false, areaName = 'Selected area', onSignal = null, embedded = false }) {
   const hostRef = useRef(null);
   const sceneRef = useRef(null);
   const labelN = useRef(null);
@@ -41,6 +42,8 @@ export default function TrafficSimulationScene({ roads = [], frame, scenario = '
   const scheduleRef = useRef(schedule);
   scheduleRef.current = schedule;
   const lastSignature = useRef(signalSignature);
+  const onSignalRef = useRef(onSignal);
+  onSignalRef.current = onSignal;
 
   const directions = useMemo(function makeDirections() {
     const source = roads || [];
@@ -84,7 +87,7 @@ export default function TrafficSimulationScene({ roads = [], frame, scenario = '
           demand: demandRef.current,
           pedestrians: pedestrianRef.current,
           mode: 'night',
-          onSignal: setSignal,
+          onSignal: function handleSignal(next) { setSignal(next); if (onSignalRef.current) onSignalRef.current(next); },
           onStats: setStats,
         });
       } catch (error) {
@@ -126,11 +129,11 @@ export default function TrafficSimulationScene({ roads = [], frame, scenario = '
   const ewStage = axisStage('EW');
   const stageClass = function stageClass(stage) { return stage === 'green' ? 'go' : stage === 'yellow' ? 'caution' : 'stop'; };
 
-  return <section className={`panel traffic-sim-scene traffic3d-scene ${playing ? 'is-playing' : ''}`} aria-label="Animated 3D traffic intersection">
-    <div className="traffic-sim-scene-head">
+  return <section className={`panel traffic-sim-scene traffic3d-scene ${playing ? 'is-playing' : ''} ${embedded ? 'is-embedded' : ''}`} aria-label="Animated 3D traffic intersection">
+    {!embedded && <div className="traffic-sim-scene-head">
       <div><span className="eyebrow">TRAFFIC NETWORK PLAYBACK</span><h3>{areaName} · Intersection activity</h3><p>Vehicles follow their lanes, queue at red and move off on green. Drag to look around, scroll to zoom.</p></div>
       <div className="traffic-sim-live"><i/>{playing ? 'PLAYING' : 'PAUSED'} <b>MIN {frame?.minute ?? 0}</b></div>
-    </div>
+    </div>}
     <div className="traffic-sim-scene-canvas traffic3d-frame">
       <div className="traffic3d-stage" role="img" aria-label={`3D road network at simulation minute ${frame?.minute ?? 0}; north south ${nsStage}, east west ${ewStage}`}>
         <div className="traffic3d-host" ref={hostRef}/>
@@ -160,9 +163,9 @@ export default function TrafficSimulationScene({ roads = [], frame, scenario = '
         {failed && <div className="traffic3d-overlay">The 3D view could not start on this device. Turn on hardware acceleration in the browser and reload.</div>}
       </div>
     </div>
-    <div className="traffic-sim-scene-footer">
+    {!embedded && <div className="traffic-sim-scene-footer">
       <div className="traffic-sim-signal-summary"><span className={stageClass(nsStage)}><i/>{signal.axis === 'NS' ? `N/S ${signal.stage.toUpperCase()}` : 'N/S RED'}</span><span className={stageClass(ewStage)}><i/>{signal.axis === 'EW' ? `E/W ${signal.stage.toUpperCase()}` : 'E/W RED'}</span><small>{signalPlan?.name ? `${signalPlan.name} · ` : ''}Cycle {schedule.cycle}s · {signal.secondsRemaining}s remaining in phase</small></div>
       <div className="traffic-sim-road-key"><span><i className="light-road"/> Road network</span><span><i className="light-car"/> Vehicles</span><span><i className="light-person"/> Pedestrian zones</span></div>
-    </div>
+    </div>}
   </section>;
 }

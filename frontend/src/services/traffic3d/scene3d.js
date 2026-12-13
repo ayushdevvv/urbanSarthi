@@ -5,6 +5,7 @@ import { createTrafficEngine } from './engine.js';
 import { buildWorld } from './world.js';
 import { createAssets, disposeAssets, createVehicleObject, createPedestrianObject } from './models.js';
 import { poseAt } from './layout.js';
+import { nextGreenStart } from '../trafficSignalMotion.js';
 
 const SIDEWALK = 1.6;
 const LABEL_SPOTS = { N: [47, 26, -330], S: [-47, 26, 330], W: [-330, 26, -48], E: [330, 26, 48] };
@@ -59,6 +60,7 @@ export function createTrafficScene3D(container, options = {}) {
   function presetFor(name) {
     const r = fitDistance();
     if (name === 'top') return { pos: new THREE.Vector3(0, r * 1.04, 1), target: new THREE.Vector3(0, 0, 0), rotate: false };
+    if (name === 'signal') return { pos: new THREE.Vector3(118, 62, -300), target: new THREE.Vector3(58, 33, -130), rotate: false };
     if (name === 'street') return { pos: new THREE.Vector3(48, 30, 330), target: new THREE.Vector3(0, 16, -60), rotate: false };
     const sph = new THREE.Spherical(r, 0.96, name === 'orbit' ? 0.5 : 0.52);
     return { pos: new THREE.Vector3().setFromSpherical(sph), target: new THREE.Vector3(0, 0, 0), rotate: name === 'orbit' };
@@ -203,7 +205,10 @@ export function createTrafficScene3D(container, options = {}) {
     if (now - state.lastEmit < 250) return;
     state.lastEmit = now;
     const sig = engine.signal();
-    if (options.onSignal) options.onSignal(sig);
+    if (options.onSignal) {
+      const cycle = engine.schedule.cycle || 1;
+      options.onSignal({ ...sig, time: ((engine.time % cycle) + cycle) % cycle, cycle, nsWait: countdownFor('NS', sig), ewWait: countdownFor('EW', sig) });
+    }
     if (options.onStats) {
       options.onStats({
         vehicles: engine.vehicles.length,
@@ -214,6 +219,13 @@ export function createTrafficScene3D(container, options = {}) {
     }
   }
 
+  // Seconds shown on the countdown board: time left in the current stage, or time until the next green.
+  function countdownFor(axis, sig) {
+    if (sig.axis === axis && sig.stage !== 'red') return sig.secondsRemaining;
+    const wait = nextGreenStart(engine.time, axis, engine.schedule) - engine.time;
+    return Number.isFinite(wait) ? Math.ceil(wait) : 0;
+  }
+
   function frame(now) {
     state.raf = requestAnimationFrame(frame);
     if (state.disposed || !state.visible || document.hidden) { state.last = now; return; }
@@ -222,8 +234,8 @@ export function createTrafficScene3D(container, options = {}) {
     const dtSim = state.playing ? dtReal * state.rate : 0;
     if (dtSim > 0) engine.step(dtSim);
     const sig = engine.signal();
-    world.setSignal('NS', sig.axis === 'NS' ? sig.stage : 'red');
-    world.setSignal('EW', sig.axis === 'EW' ? sig.stage : 'red');
+    world.setSignal('NS', sig.axis === 'NS' ? sig.stage : 'red', countdownFor('NS', sig));
+    world.setSignal('EW', sig.axis === 'EW' ? sig.stage : 'red', countdownFor('EW', sig));
     syncVehicles(dtReal, dtSim);
     syncPeds(dtReal);
     if (state.tween) {
