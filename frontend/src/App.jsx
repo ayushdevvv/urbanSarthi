@@ -15,7 +15,6 @@ import DataSourcesPage from './pages/authority/DataSourcesPage.jsx';
 import SettingsPage from './pages/authority/SettingsPage.jsx';
 import TrafficVisionPage from './pages/citizen/TrafficVisionPage.jsx';
 import TrafficAgentPage from './pages/authority/TrafficAgentPage.jsx';
-import DigitalTwinPage from './pages/authority/DigitalTwinPage.jsx';
 import SignalPlansPage from './pages/authority/SignalPlansPage.jsx';
 import CitizenHomePage from './pages/citizen/CitizenHomePage.jsx';
 import RoutePlannerPage from './pages/citizen/RoutePlannerPage.jsx';
@@ -49,7 +48,7 @@ export default function App() {
         <Route path="air-intelligence" element={<AirQualityOverviewPage />} />
         <Route path="aqi-forecast" element={<AirQualityOverviewPage forecastFocus />} />
         <Route path="traffic-simulation" element={<TrafficInfoPage adminMode />} />
-        <Route path="digital-twin" element={<DigitalTwinPage />} />
+        <Route path="digital-twin" element={<Navigate to="/authority/signal-plans" replace />} />
         <Route path="carbon" element={<CarbonImpactPage />} />
         <Route path="traffic" element={<Navigate to="/authority/traffic-lab" replace />} />
         <Route path="traffic-model" element={<Navigate to="/authority/traffic-lab" replace />} />

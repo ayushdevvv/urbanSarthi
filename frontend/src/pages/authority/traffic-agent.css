@@ -261,3 +261,5 @@
 .dark .main:has(.traffic-agent-page) .topbar .utility,.dark .main:has(.traffic-agent-page) .topbar .icon-btn{background:#203027;border-color:#3b5142;color:#d3d7dd}
 .dark .main:has(.traffic-agent-page) .content{background:#111c16}
 @media(max-width:620px){.ta-entry-loading{align-items:flex-start;padding:16px}.ta-entry-progress{display:none}.ta-entry-loading>div>b{font-size:13px}}
+
+.main:has(.traffic-agent-page),.main:has(.traffic-agent-page) .content,.dark .main:has(.traffic-agent-page),.dark .main:has(.traffic-agent-page) .content{background:#fff!important}.traffic-agent-page{max-width:920px;margin:auto;background:#fff}.traffic-agent-page .ta-hero,.traffic-agent-page .ta-workspace-grid{grid-template-columns:minmax(0,1fr)}.traffic-agent-page .ta-hero-status{display:none}.traffic-agent-page .ta-panel{box-shadow:none}.traffic-agent-page .ta-hero h1{font-size:32px}

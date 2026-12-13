@@ -1,6 +1,6 @@
 """Simple authenticated field feed; accepts partial readings without inventing GPS."""
 import os, hmac, re
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlalchemy import text
 from app.db import get_db
@@ -44,3 +44,11 @@ def latest(db=Depends(get_db)):
 def history(db=Depends(get_db)):
     rows=db.execute(text('SELECT device_id,received_at,payload FROM field_live ORDER BY id DESC LIMIT 100')).all()
     return {'readings':[dict(device_id=r[0],received_at=r[1],reading=json.loads(r[2])) for r in rows]}
+
+@router.get('/overview')
+def overview(hours: int = 24, db=Depends(get_db)):
+    cutoff = (datetime.now(timezone.utc)-timedelta(hours=24)).isoformat()
+    where = ' WHERE received_at >= :cutoff' if hours != 0 else ''
+    params = {'cutoff': cutoff} if hours != 0 else {}
+    count, devices, first, last = db.execute(text('SELECT COUNT(*), COUNT(DISTINCT device_id), MIN(received_at), MAX(received_at) FROM field_live'+where),params).one()
+    return {'samples':count,'devices':devices,'first_received_at':first,'last_received_at':last,'window_hours':24 if hours != 0 else None}

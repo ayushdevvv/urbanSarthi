@@ -15,7 +15,6 @@ const navGroups = [
     { label: 'Traffic Agent', to: '/authority/traffic-agent', icon: Bot },
     { label: 'Traffic Simulation', to: '/authority/traffic-simulation', icon: Activity },
     { label: 'Signal Plans', to: '/authority/signal-plans', icon: SlidersHorizontal },
-    { label: 'Digital Twin', to: '/authority/digital-twin', icon: Network },
   ]},
   { label: 'AIR QUALITY', items: [
     { label: 'AQI Forecast', to: '/authority/aqi-forecast', icon: Wind },
@@ -30,7 +29,6 @@ const meta = {
   '/authority/traffic-lab': ['Traffic', 'Traffic Lab'],
   '/authority/traffic-agent': ['Traffic', 'Traffic Agent'],
   '/authority/signal-plans': ['Traffic', 'Signal Plans'],
-  '/authority/digital-twin': ['Traffic', 'Digital Twin'],
   '/authority/air-intelligence': ['Air quality', 'AQI overview'],
   '/authority/aqi-forecast': ['Air quality', 'AQI Forecast'],
   '/authority/traffic-simulation': ['Traffic', 'Traffic Simulation'],

@@ -181,20 +181,13 @@ export default function TrafficVisionPage() {
     <header className="ul-page-head">
       <div>
         <div className="ul-overline"><span className="ul-orbit"/> URBANSARTHI / TRAFFIC WORKSPACE</div>
-        <h1>See what is happening <em>on the road.</em></h1>
+        <h1>Traffic Lab</h1>
         <p>Review vehicles and road activity from a junction video or image. Use the results to support traffic decisions.</p>
       </div>
       <div className="ul-head-status"><span className="ul-status-dot ready"/><div><b>Traffic analysis</b><small>Upload a road clip or image to begin</small></div></div>
     </header>
 
 
-    <div className="ul-process-strip">
-      <div><span>01</span><section><b>Add road footage</b><small>Choose a video clip or one road image.</small></section></div>
-      <div><span>02</span><section><b>Review vehicle counts</b><small>See the detected classes and scene summary.</small></section></div>
-      <div><span>03</span><section><b>Use the results</b><small>Carry verified evidence into traffic planning.</small></section></div>
-    </div>
-
-    <div className="ul-section-heading"><div><span>01 / OBSERVATION</span><h2>Capture the road.</h2></div><p>Choose a junction video or image. Your file is processed for this report and is not stored as a media asset.</p></div>
     <div className="ul-observation-grid">
       <section className="ul-panel ul-input-panel">
         <div className="ul-panel-head"><div><span className="ul-panel-kicker">ADD ROAD FOOTAGE</span><h3>Road footage</h3></div><span className="ul-live-tag"><i/> PRIVATE UPLOAD</span></div>

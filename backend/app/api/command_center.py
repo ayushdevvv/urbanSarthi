@@ -20,7 +20,7 @@ def command_overview(db: Session = Depends(get_db), user=Depends(require_roles("
     clusters_total = db.scalar(select(func.count(CityCluster.id))) or 0
     online_clusters = db.scalar(select(func.count(CityCluster.id)).where(CityCluster.status == "online")) or 0
     online_junctions = db.scalar(select(func.count(Junction.id)).where(Junction.status == "online")) or 0
-    recent = list(db.scalars(select(TrafficObservation).where(TrafficObservation.observed_at >= recent_cutoff).order_by(TrafficObservation.observed_at.desc()).limit(2000)))
+    recent = list(db.scalars(select(TrafficObservation).where(TrafficObservation.id.in_(select(func.max(TrafficObservation.id)).group_by(TrafficObservation.junction_id))).order_by(TrafficObservation.observed_at.desc())))
     latest_by_junction: dict[int, TrafficObservation] = {}
     for observation in recent:
         if observation.junction_id and observation.junction_id not in latest_by_junction:
@@ -55,7 +55,7 @@ def command_overview(db: Session = Depends(get_db), user=Depends(require_roles("
         "generated_at": now.isoformat(),
         "network": {"clusters_total": clusters_total, "clusters_online": online_clusters,
                     "junctions_total": junctions_total, "junctions_online": online_junctions,
-                    "junctions_with_recent_traffic_data": len(latest_by_junction)},
+                    "junctions_with_recent_traffic_data": sum(1 for o in latest_by_junction.values() if o.observed_at.replace(tzinfo=now.tzinfo) >= recent_cutoff)},
         "traffic": {"mean_congestion_score": round(sum(congestion_scores) / len(congestion_scores), 1) if congestion_scores else None,
                     "junctions_high_congestion": high_congestion[:30], "vehicle_count_latest_observations": sum(o.vehicle_count for o in latest_by_junction.values()),
                     "forecasted_junction_count": len(latest_forecast_by_junction)},

@@ -164,3 +164,5 @@
 .main:has(.ul-lab) .crumb small{color:#718276}
 .main:has(.ul-lab) .topbar .utility,.main:has(.ul-lab) .topbar .icon-btn{background:#fff;border-color:#d9dde2;color:#426548}
 .main:has(.ul-lab) .content{background:#f2f3f5}
+
+.main:has(.ul-lab),.main:has(.ul-lab) .content,.dark .main:has(.ul-lab),.dark .main:has(.ul-lab) .content{background:#fff!important}.ul-lab{max-width:920px}.ul-lab .ul-observation-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;margin-top:24px}.ul-lab .ul-dropzone{min-height:320px}.ul-lab .ul-empty-evidence{min-height:150px}.ul-lab .ul-head-status,.ul-lab .ul-empty-track,.ul-lab .ul-handoff-points{display:none}.ul-lab .ul-panel,.ul-lab .ul-agent-handoff{background:#fff;box-shadow:none}.ul-lab .ul-page-head{padding-bottom:16px}

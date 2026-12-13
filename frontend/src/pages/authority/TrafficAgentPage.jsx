@@ -215,7 +215,7 @@ export default function TrafficAgentPage() {
     <header className="ta-hero">
       <div className="ta-hero-copy">
         <div className="ta-eyebrow"><span className="ta-pulse-dot"/> URBANSAARTHI / TRAFFIC OPERATIONS</div>
-        <h1>TrafficSaarthi <em>Agent</em></h1>
+        <h1>Traffic Agent</h1>
         <p>Turn saved traffic evidence into an emissions estimate, a candidate signal plan and a 60-minute traffic outlook. Every recommendation stays with an operator for review.</p>
         <div className="ta-hero-actions">
           <Link to="/authority/traffic-lab" className="ta-secondary-action">Open Traffic Lab <ArrowRight size={15}/></Link>
@@ -248,28 +248,12 @@ export default function TrafficAgentPage() {
         {junctions.length === 0 && <div className="ta-inline-note"><Clock3 size={15}/> No junction is registered yet. Select or register a junction to run the operations workflow.</div>}
       </div>
 
-      <div className="ta-panel ta-execution-panel">
-        <div className="ta-panel-heading"><div><span>AGENT WORKFLOW</span><h2>Analysis steps</h2></div><span className={`ta-execution-badge ${loading ? 'active' : workflow ? 'finished' : ''}`}><i/>{loading ? 'Working' : workflow ? 'Ready' : 'Standing by'}</span></div>
-        {loading && <InlineLoadingIndicator compact label={TOOL_STEPS[activeToolIndex]?.detail || 'Preparing operational recommendations'} className="ta-inline-progress"/>}
-        <div className="ta-step-list">
-          {TOOL_STEPS.map((step, index) => {
-            const Icon = step.icon;
-            const complete = calledTools.includes(step.key) && !loading;
-            const running = loading && !complete && index === activeToolIndex;
-            return <div className={`ta-step ${complete ? 'complete' : running ? 'running' : ''}`} key={step.key}>
-              <span className="ta-step-index">{complete ? <Check size={15}/> : running ? <LoaderCircle size={15} className="ta-spin"/> : <Icon size={15}/>}</span>
-              <div><b>{step.title}</b><small>{step.detail}</small></div>
-              <span className="ta-step-state">{complete ? 'DONE' : running ? 'IN PROGRESS' : loading ? 'QUEUED' : 'READY'}</span>
-            </div>;
-          })}
-        </div>
-        {error && <div className="ta-error-note"><XCircle size={15}/><span>{error}</span></div>}
-        {!workflow && !loading && <div className="ta-waiting-state"><span><Bot size={24}/></span><b>Waiting for an evidence-backed run</b><small>Select a junction and run the analysis when your traffic evidence is ready.</small></div>}
-      </div>
+      {loading && <InlineLoadingIndicator label="Analysing traffic evidence" />}
+      {error && <div className="ta-error-note" role="alert"><XCircle size={15}/><span>{error}</span></div>}
     </section>
 
     {workflow && <>
-      <div className="ta-results-heading"><div><span>WORKFLOW OUTPUT</span><h2>Analysis, plan and forecast</h2></div><span className="ta-result-mode">AGENT ANALYSIS</span></div>
+      <div className="ta-results-heading"><div><span>RESULTS</span><h2>Analysis, plan and forecast</h2></div><span className="ta-result-mode">AGENT ANALYSIS</span></div>
       <section className="ta-metrics-grid">
         <article className="ta-metric-card ta-metric-primary"><span>ESTIMATED CO₂</span><strong>{emissions ? `${Number(emissions.co2_g || 0).toLocaleString(undefined, { maximumFractionDigits: 1 })} g` : '—'}</strong><small>Tailpipe proxy · indicative factors</small><Leaf size={19}/></article>
         <article className="ta-metric-card"><span>ESTIMATED NOx</span><strong>{emissions ? `${Number(emissions.nox_g || 0).toFixed(3)} g` : '—'}</strong><small>Vehicle class × corridor distance</small><Wind size={18}/></article>
@@ -294,7 +278,6 @@ export default function TrafficAgentPage() {
         </article>
       </section>
       {workflow.agent?.response && <section className="ta-panel ta-agent-assessment"><span className="ta-assessment-icon"><Bot size={18}/></span><div><span>TRAFFICSAARTHI ASSESSMENT</span><p>{workflow.agent.response}</p>{workflow.agent.llm_note && <small>{workflow.agent.llm_note}</small>}</div></section>}
-      {!preview && <section className="ta-tools-row"><div><b>Completed steps</b><small>{calledTools.length} steps confirmed by the analysis</small></div><div className="ta-tool-chips">{calledTools.map((tool) => <span key={tool}><CheckCircle2 size={13}/>{TOOL_STEPS.find((step) => step.key === tool)?.title || tool.replaceAll('_', ' ')}</span>)}</div></section>}
       {workflow.simulation?.caveats?.length > 0 && <div className="ta-caveats"><ShieldCheck size={15}/><span>{workflow.simulation.caveats.join(' ')}</span></div>}
       {dispatchPreview && <pre className="ta-dispatch-preview">{JSON.stringify(dispatchPreview, null, 2)}</pre>}
     </>}

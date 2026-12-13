@@ -13,7 +13,7 @@ const features = [
   [BusFront, 'Public transit', 'Explore transit options for your everyday journeys.', '/citizen/transit'],
   [Route, 'My trips', 'Keep your journeys in one place and come back to them.', '/citizen/trips'],
   [Video, 'Traffic Lab', 'Analyse traffic footage for city operations.', '/authority/traffic-lab'],
-  [TrafficCone, 'Signal plans', 'Review signal timing plans for busy junctions.', '/authority/digital-twin'],
+  [TrafficCone, 'Signal plans', 'Review signal timing plans for busy junctions.', '/authority/signal-plans'],
 ];
 
 export default function PortalLanding() {
