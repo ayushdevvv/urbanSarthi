@@ -110,6 +110,10 @@ def run_traffic_ops_workflow(payload: OpsWorkflowIn, request: Request, db: Sessi
     if not junction:
         raise HTTPException(status_code=404, detail="Junction not found. Register or select an existing junction first.")
     report = payload.report
+    if report.get("preview_only") or not str(report.get("model") or "").upper().startswith("YOLO"):
+        raise HTTPException(status_code=422, detail="A completed YOLO detection report is required; illustrative reports are not accepted.")
+    if not isinstance(report.get("counts"), dict) or not report["counts"]:
+        raise HTTPException(status_code=422, detail="The report must contain vehicle class counts.")
     try:
         total = max(0, min(100000, int(report.get("total_vehicles") or report.get("peak_vehicles_in_frame") or 0)))
         peak = max(0, min(100000, int(report.get("peak_vehicles_in_frame") or total)))
@@ -148,7 +152,6 @@ def run_traffic_ops_workflow(payload: OpsWorkflowIn, request: Request, db: Sessi
         lane_demand=evidence.get("approach_demand") or {}, detection_summary=evidence,
     )
     db.add(observation)
-    junction.status = "online"
     db.flush()
 
     # LLM chooses/explains tools when configured; safe tools still execute deterministically without a key.

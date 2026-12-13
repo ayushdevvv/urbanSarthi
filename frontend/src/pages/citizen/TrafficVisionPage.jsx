@@ -142,7 +142,7 @@ export default function TrafficVisionPage() {
         ? `/traffic-detection/analyze-video?confidence=${confidence}&sample_every_seconds=${sampleEvery}${roiQuery}`
         : `/traffic-detection/analyze?confidence=${confidence}`;
       requestSent = true;
-      const data = await api.postForm(endpoint, body, { timeoutMs: 40000 });
+      const data = await api.postForm(endpoint, body, { timeoutMs: 900000 });
       if (!data || data.success === false || data.error) throw new Error(data?.detail || data?.error || 'The analysis service did not return a completed report.');
       const analyzedReport = { ...data, mode, source_filename: file.name, segment_distance_km: Number(segmentDistanceKm) || 0.5, saved_at: new Date().toISOString() };
       setReport(analyzedReport);
