@@ -23,6 +23,7 @@ const navGroups = [
   ]},
   { label: 'FIELD NETWORK', items: [
     { label: 'IoT sensor network', to: '/authority/iot', icon: RadioTower },
+    { label: 'Pollution Heatmap', to: '/authority/pollution-heatmap', icon: Wind },
   ]},
 ];
 const meta = {
@@ -35,6 +36,7 @@ const meta = {
   '/authority/traffic-simulation': ['Traffic', 'Traffic Simulation'],
   '/authority/carbon': ['Air quality', 'CO₂ Emissions'],
   '/authority/iot': ['Field network', 'IoT sensor network'],
+  '/authority/pollution-heatmap': ['Field network', 'Pollution Heatmap'],
   '/authority/analytics': ['Insights', 'City analytics'],
   '/authority/sources': ['Manage', 'Data sources'],
   '/authority/settings': ['Manage', 'Settings'],

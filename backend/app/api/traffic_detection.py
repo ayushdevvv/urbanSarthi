@@ -27,7 +27,7 @@ async def analyze_traffic_image(
     if len(raw) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="Image is too large. Maximum upload size is 8 MB.")
     try:
-        return analyze_image(raw, confidence=confidence)
+        return await run_in_threadpool(analyze_image, raw, confidence)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except FileNotFoundError as exc:

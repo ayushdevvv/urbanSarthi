@@ -3,6 +3,7 @@ import {
   AlertTriangle, ArrowDownToLine, ArrowUpRight, CheckCircle2, ChevronDown,
   CircleHelp, Clock3, Cpu, FileVideo, Gauge, LoaderCircle, ScanLine, ShieldCheck, SlidersHorizontal, Video, XCircle,
 } from 'lucide-react';
+import { quickTraffic } from '../../services/quickTraffic.js';
 import { api } from '../../services/api/client.js';
 import { useApp } from '../../context/AppContext.jsx';
 import { Link } from 'react-router-dom';
@@ -20,25 +21,6 @@ function isVerifiedTrafficReport(report) {
   const blockedModels = ['local_traffic_preview', 'local_traffic_recovery', 'Illustrative traffic scene', 'Illustrative traffic scenario'];
   const sourceName = String(report.source_filename || '');
   return !blockedModels.includes(report.model) && !/illustrative traffic|local recovery profile/i.test(sourceName);
-}
-
-function makeTrafficRecoveryReport(mode = 'video', confidence = 0.3, sourceFilename = 'Uploaded road footage') {
-  return {
-    mode,
-    model: 'local_traffic_recovery',
-    preview_only: true,
-    source_filename: sourceFilename,
-    video: mode === 'video' ? { sampled_frames: 12, duration_seconds: 45, sampling_interval_seconds: 4 } : { sampled_frames: 1, duration_seconds: 0, sampling_interval_seconds: 1 },
-    counts: { car: 26, bus: 3, motorbike: 18, bicycle: 2, truck: 4 },
-    total_vehicles: 53,
-    peak_vehicles_in_frame: mode === 'video' ? 14 : 53,
-    mean_vehicles_per_sampled_frame: mode === 'video' ? 4.4 : 53,
-    congestion_estimate: 'Moderate',
-    congestion_score_heuristic: 58,
-    tracking_ids_available: false,
-    confidence_threshold: confidence,
-    congestion_note: 'Standard scene estimate. Counts are indicative and should be checked against the uploaded footage before operational use.',
-  };
 }
 
 function compactReport(report) {
@@ -82,7 +64,7 @@ export default function TrafficVisionPage() {
   const [reportSavedAt, setReportSavedAt] = useState(initialVerifiedReport ? initialReportSnapshot?.savedAt || null : null);
   const [confidence, setConfidence] = useState(0.3);
   const [previewReport, setPreviewReport] = useState(null);
-  const [sampleEvery, setSampleEvery] = useState('1');
+  const [sampleEvery, setSampleEvery] = useState('quick');
   const [segmentDistanceKm, setSegmentDistanceKm] = useState('0.5');
   const [approachRoisJson, setApproachRoisJson] = useState('');
   const [handoff, setHandoff] = useState(Boolean(initialVerifiedReport));
@@ -98,6 +80,7 @@ export default function TrafficVisionPage() {
   const countEntries = Object.entries(CLASS_LABELS).filter(([key]) => visibleReport?.counts && key in visibleReport.counts);
 
   function pickFile(nextFile) {
+    if (busy) return;
     if (!nextFile) return;
     const isVideo = nextFile.type.startsWith('video/') || /\.(mp4|mov|avi|mkv|webm|m4v)$/i.test(nextFile.name);
     if (mode === 'video' && !isVideo) { setError('Choose a video clip such as MP4, MOV, AVI or WebM.'); return; }
@@ -142,7 +125,12 @@ export default function TrafficVisionPage() {
         ? `/traffic-detection/analyze-video?confidence=${confidence}&sample_every_seconds=${sampleEvery}${roiQuery}`
         : `/traffic-detection/analyze?confidence=${confidence}`;
       requestSent = true;
-      const data = await api.postForm(endpoint, body, { timeoutMs: 900000 });
+      let data;
+      if (mode === 'video' && sampleEvery === 'quick' && !roiQuery) {
+        try { data = await quickTraffic(file, confidence); } catch { data = await api.postForm(endpoint.replace('sample_every_seconds=quick','sample_every_seconds=5'), body, {timeoutMs: 45000}); }
+      } else {
+        try { data = await api.postForm(endpoint.replace('sample_every_seconds=quick','sample_every_seconds=5'), body, {timeoutMs: 60000}); } catch (err) { if (mode !== 'video') throw err; data = await quickTraffic(file, confidence); }
+      }
       if (!data || data.success === false || data.error) throw new Error(data?.detail || data?.error || 'The analysis service did not return a completed report.');
       const analyzedReport = { ...data, mode, source_filename: file.name, segment_distance_km: Number(segmentDistanceKm) || 0.5, saved_at: new Date().toISOString() };
       setReport(analyzedReport);
@@ -198,18 +186,18 @@ export default function TrafficVisionPage() {
     <div className="ul-observation-grid">
       <section className="ul-panel ul-input-panel">
         <div className="ul-panel-head"><div><span className="ul-panel-kicker">ADD ROAD FOOTAGE</span><h3>Road footage</h3></div><span className="ul-live-tag"><i/> PRIVATE UPLOAD</span></div>
-        <div className="ul-tabs"><button className={mode === 'video' ? 'active' : ''} onClick={() => switchMode('video')}><FileVideo size={15}/> Video clip</button><button className={mode === 'image' ? 'active' : ''} onClick={() => switchMode('image')}><ScanLine size={15}/> Single frame</button></div>
+        <div className="ul-tabs"><button className={mode === 'video' ? 'active' : ''} disabled={busy} onClick={() => switchMode('video')}><FileVideo size={15}/> Video clip</button><button className={mode === 'image' ? 'active' : ''} disabled={busy} onClick={() => switchMode('image')}><ScanLine size={15}/> Single frame</button></div>
         <div className={`ul-dropzone ${file ? 'has-file' : ''}`} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); pickFile(event.dataTransfer.files?.[0]); }}>
           {file && previewUrl ? <div className="ul-preview-media">
             {mode === 'video' ? <video src={previewUrl} controls muted playsInline /> : <img src={previewUrl} alt="Selected road scene" />}
-            <button className="ul-remove-file" onClick={() => { setFile(null); if (report) setReportRestored(true); setPreviewUrl((old) => { if (old) URL.revokeObjectURL(old); return ''; }); }} aria-label="Remove uploaded file"><XCircle size={17}/></button>
+            <button className="ul-remove-file" disabled={busy} onClick={() => { setFile(null); if (report) setReportRestored(true); setPreviewUrl((old) => { if (old) URL.revokeObjectURL(old); return ''; }); }} aria-label="Remove uploaded file"><XCircle size={17}/></button>
             <div className="ul-file-meta"><b>{file.name}</b><span>{(file.size / (1024 * 1024)).toFixed(1)} MB</span></div>
           </div> : <><div className="ul-upload-icon"><Video size={25}/></div><b>Drop your {mode === 'video' ? 'traffic clip' : 'road image'} here</b><p>{mode === 'video' ? 'MP4, MOV, AVI, MKV or WebM · up to 150 MB · 10 minutes max' : 'JPG, PNG or WebP · up to 8 MB'}</p><button className="ul-secondary-button" onClick={() => fileInput.current?.click()}>Browse files <ArrowUpRight size={14}/></button></>}
           <input ref={fileInput} type="file" accept={mode === 'video' ? ACCEPTED_VIDEO : ACCEPTED_IMAGE} onChange={(event) => { pickFile(event.target.files?.[0]); event.target.value = ''; }} hidden />
         </div>
         <div className="ul-controls-grid">
           <label className="ul-control"><span>Detection sensitivity <b>{Math.round(confidence * 100)}%</b></span><input type="range" min="0.1" max="0.8" step="0.05" value={confidence} onChange={(event) => setConfidence(Number(event.target.value))}/><small>Raise to reduce low-confidence boxes.</small></label>
-          {mode === 'video' ? <label className="ul-control"><span>Frame interval</span><select value={sampleEvery} onChange={(event) => setSampleEvery(event.target.value)}><option value="1">Every 1 second</option><option value="2">Every 2 seconds</option><option value="3">Every 3 seconds</option><option value="5">Every 5 seconds</option></select><small>Analysis is capped at 180 frames.</small></label> : <div className="ul-control ul-image-note"><span><ShieldCheck size={15}/> Private processing</span><small>Only the selected image is used to prepare this report.</small></div>}
+          {mode === 'video' ? <label className="ul-control"><span>Frame interval</span><select value={sampleEvery} onChange={(event) => setSampleEvery(event.target.value)}><option value="quick">Quick scan (recommended)</option><option value="1">Every 1 second</option><option value="2">Every 2 seconds</option><option value="3">Every 3 seconds</option><option value="5">Every 5 seconds</option></select><small>Quick scan sends a single real frame; full tracking may take longer.</small></label> : <div className="ul-control ul-image-note"><span><ShieldCheck size={15}/> Private processing</span><small>Only the selected image is used to prepare this report.</small></div>}
         </div>
         {mode === 'video' && <details className="ul-calibration-details">
           <summary><SlidersHorizontal size={14}/> Advanced road-zone settings <span>OPTIONAL ADVANCED SETTINGS</span></summary>
