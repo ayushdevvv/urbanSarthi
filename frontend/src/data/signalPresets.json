@@ -1,0 +1,290 @@
+[
+ {
+  "id": "scenario-plan-1",
+  "plan_type": "adaptive_peak",
+  "cycle_seconds": 64,
+  "rationale": "More green for the busier north–south road, on a short cycle.",
+  "phases": [
+   {
+    "name": "North South",
+    "movement": "north_south",
+    "green_seconds": 34,
+    "yellow_seconds": 3,
+    "all_red_seconds": 1
+   },
+   {
+    "name": "East West",
+    "movement": "east_west",
+    "green_seconds": 22,
+    "yellow_seconds": 3,
+    "all_red_seconds": 1
+   }
+  ],
+  "demand": "north_south_heavy",
+  "name": "Adaptive peak"
+ },
+ {
+  "id": "scenario-plan-2",
+  "plan_type": "transit_priority",
+  "cycle_seconds": 54,
+  "rationale": "A short cycle that favours the main north–south road, so buses on it wait less.",
+  "phases": [
+   {
+    "name": "North South",
+    "movement": "north_south",
+    "green_seconds": 28,
+    "yellow_seconds": 3,
+    "all_red_seconds": 1
+   },
+   {
+    "name": "East West",
+    "movement": "east_west",
+    "green_seconds": 18,
+    "yellow_seconds": 3,
+    "all_red_seconds": 1
+   }
+  ],
+  "demand": "north_south_heavy",
+  "name": "Bus priority"
+ },
+ {
+  "id": "scenario-plan-3",
+  "plan_type": "off_peak",
+  "cycle_seconds": 47,
+  "rationale": "A very short cycle meant for quiet hours.",
+  "phases": [
+   {
+    "name": "North South",
+    "movement": "north_south",
+    "green_seconds": 24,
+    "yellow_seconds": 3,
+    "all_red_seconds": 1
+   },
+   {
+    "name": "East West",
+    "movement": "east_west",
+    "green_seconds": 15,
+    "yellow_seconds": 3,
+    "all_red_seconds": 1
+   }
+  ],
+  "demand": "moderate",
+  "name": "Off-peak"
+ },
+ {
+  "id": "scenario-plan-4",
+  "plan_type": "balanced_urban",
+  "cycle_seconds": 60,
+  "rationale": "Equal green both ways on a short cycle.",
+  "phases": [
+   {
+    "name": "North South",
+    "movement": "north_south",
+    "green_seconds": 26,
+    "yellow_seconds": 3,
+    "all_red_seconds": 1
+   },
+   {
+    "name": "East West",
+    "movement": "east_west",
+    "green_seconds": 26,
+    "yellow_seconds": 3,
+    "all_red_seconds": 1
+   }
+  ],
+  "demand": "balanced_busy",
+  "name": "Balanced"
+ },
+ {
+  "id": "scenario-plan-5",
+  "plan_type": "morning_commuter_peak",
+  "cycle_seconds": 82,
+  "rationale": "Twice as much green for the north–south rush into the city.",
+  "phases": [
+   {
+    "name": "North South",
+    "movement": "north_south",
+    "green_seconds": 48,
+    "yellow_seconds": 3,
+    "all_red_seconds": 2
+   },
+   {
+    "name": "East West",
+    "movement": "east_west",
+    "green_seconds": 24,
+    "yellow_seconds": 3,
+    "all_red_seconds": 2
+   }
+  ],
+  "demand": "north_south_heavy",
+  "name": "Morning rush"
+ },
+ {
+  "id": "scenario-plan-6",
+  "plan_type": "evening_commuter_peak",
+  "cycle_seconds": 82,
+  "rationale": "Twice as much green for the east–west rush home.",
+  "phases": [
+   {
+    "name": "North South",
+    "movement": "north_south",
+    "green_seconds": 24,
+    "yellow_seconds": 3,
+    "all_red_seconds": 2
+   },
+   {
+    "name": "East West",
+    "movement": "east_west",
+    "green_seconds": 48,
+    "yellow_seconds": 3,
+    "all_red_seconds": 2
+   }
+  ],
+  "demand": "east_west_heavy",
+  "name": "Evening rush"
+ },
+ {
+  "id": "scenario-plan-7",
+  "plan_type": "school_zone",
+  "cycle_seconds": 52,
+  "rationale": "Short greens and longer all-red gaps, so children have more time to cross.",
+  "phases": [
+   {
+    "name": "North South",
+    "movement": "north_south",
+    "green_seconds": 20,
+    "yellow_seconds": 4,
+    "all_red_seconds": 2
+   },
+   {
+    "name": "East West",
+    "movement": "east_west",
+    "green_seconds": 20,
+    "yellow_seconds": 4,
+    "all_red_seconds": 2
+   }
+  ],
+  "demand": "moderate",
+  "name": "School zone"
+ },
+ {
+  "id": "scenario-plan-8",
+  "plan_type": "freight_corridor_priority",
+  "cycle_seconds": 74,
+  "rationale": "Long north–south green and longer gaps for heavy trucks.",
+  "phases": [
+   {
+    "name": "North South",
+    "movement": "north_south",
+    "green_seconds": 42,
+    "yellow_seconds": 4,
+    "all_red_seconds": 2
+   },
+   {
+    "name": "East West",
+    "movement": "east_west",
+    "green_seconds": 20,
+    "yellow_seconds": 4,
+    "all_red_seconds": 2
+   }
+  ],
+  "demand": "north_south_heavy",
+  "name": "Freight priority"
+ },
+ {
+  "id": "scenario-plan-9",
+  "plan_type": "event_exit_surge",
+  "cycle_seconds": 86,
+  "rationale": "Extra east–west green to clear a crowd after an event.",
+  "phases": [
+   {
+    "name": "North South",
+    "movement": "north_south",
+    "green_seconds": 22,
+    "yellow_seconds": 3,
+    "all_red_seconds": 2
+   },
+   {
+    "name": "East West",
+    "movement": "east_west",
+    "green_seconds": 54,
+    "yellow_seconds": 3,
+    "all_red_seconds": 2
+   }
+  ],
+  "demand": "east_west_heavy",
+  "name": "Event exit"
+ },
+ {
+  "id": "scenario-plan-10",
+  "plan_type": "market_district",
+  "cycle_seconds": 72,
+  "rationale": "Equal green with longer gaps for mixed market traffic.",
+  "phases": [
+   {
+    "name": "North South",
+    "movement": "north_south",
+    "green_seconds": 30,
+    "yellow_seconds": 4,
+    "all_red_seconds": 2
+   },
+   {
+    "name": "East West",
+    "movement": "east_west",
+    "green_seconds": 30,
+    "yellow_seconds": 4,
+    "all_red_seconds": 2
+   }
+  ],
+  "demand": "balanced_busy",
+  "name": "Market area"
+ },
+ {
+  "id": "scenario-plan-11",
+  "plan_type": "rainy_weather",
+  "cycle_seconds": 64,
+  "rationale": "Longer gaps between greens, because braking takes longer in the rain.",
+  "phases": [
+   {
+    "name": "North South",
+    "movement": "north_south",
+    "green_seconds": 25,
+    "yellow_seconds": 4,
+    "all_red_seconds": 3
+   },
+   {
+    "name": "East West",
+    "movement": "east_west",
+    "green_seconds": 25,
+    "yellow_seconds": 4,
+    "all_red_seconds": 3
+   }
+  ],
+  "demand": "moderate",
+  "name": "Rainy weather"
+ },
+ {
+  "id": "scenario-plan-12",
+  "plan_type": "late_night_low_demand",
+  "cycle_seconds": 36,
+  "rationale": "The shortest cycle, for empty roads at night.",
+  "phases": [
+   {
+    "name": "North South",
+    "movement": "north_south",
+    "green_seconds": 14,
+    "yellow_seconds": 3,
+    "all_red_seconds": 1
+   },
+   {
+    "name": "East West",
+    "movement": "east_west",
+    "green_seconds": 14,
+    "yellow_seconds": 3,
+    "all_red_seconds": 1
+   }
+  ],
+  "demand": "light",
+  "name": "Late night"
+ }
+]

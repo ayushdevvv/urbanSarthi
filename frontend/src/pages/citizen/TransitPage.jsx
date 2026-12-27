@@ -1,53 +1,77 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowRight, Bus, Clock, MapPin, Navigation, RefreshCw, Train, LocateFixed, Footprints } from 'lucide-react';
+import { useEffect, useId, useMemo, useState } from 'react';
+import { ArrowUpDown, Bus, Footprints, LocateFixed, Navigation, Train, TramFront } from 'lucide-react';
 import PageIntro from '../../components/shared/PageIntro.jsx';
-import { EmptyState, ErrorNotice } from '../../components/shared/Toast.jsx';
-import useApiResource from '../../hooks/useApiResource.js';
-import usePlaceSuggestions from '../../hooks/usePlaceSuggestions.js';
-import { api, endpoints } from '../../services/api/client.js';
-import CityMap, { getLocationCoordinates } from '../../components/maps/CityMap.jsx';
+import CityMap from '../../components/maps/CityMap.jsx';
+import { ErrorNotice } from '../../components/shared/Toast.jsx';
 import { useApp } from '../../context/AppContext.jsx';
+import { api } from '../../services/api/client.js';
+import { metroStations, planMetroJourney } from '../../services/metroPlanner.js';
+import { locateMe } from '../../services/places.js';
+import { formatDistance } from '../../utils/format.js';
+
+const METRO_CITIES = { delhi: 'delhi', lucknow: 'lucknow' };
+
+function Journey({ journey }) {
+  return <article className="us-journey">
+    <header><span>{journey.label}</span><b>{journey.minutes} min</b><small>{journey.stops} stops · {journey.changes === 0 ? 'no change' : journey.changes === 1 ? '1 change' : `${journey.changes} changes`}</small></header>
+    <ol>{journey.legs.map((leg, index) => leg.kind === 'walk'
+      ? <li key={index} className="is-walk"><Footprints size={16}/><span><b>Walk to {leg.to}</b><small>about {leg.minutes} min</small></span></li>
+      : <li key={index} style={{ '--line': leg.color }}><i/><span><b>{leg.from}</b><small>{index > 0 ? 'Change to ' : ''}{leg.line} towards {leg.towards} · {leg.stops} {leg.stops === 1 ? 'stop' : 'stops'}, {leg.minutes} min</small>{leg.stations.length > 2 && <details><summary>See stations</summary><p>{leg.stations.join(' → ')}</p></details>}</span></li>)}
+      <li className="is-end"><i/><span><b>{journey.legs.at(-1).to}</b></span></li></ol>
+  </article>;
+}
 
 export default function TransitPage() {
-  const { notify } = useApp(); const [mode, setMode] = useState('all'); const [from, setFrom] = useState('Rajiv Chowk'); const [to, setTo] = useState('Akshardham'); const fromSuggestions = usePlaceSuggestions(from); const toSuggestions = usePlaceSuggestions(to);
-  const [nearbyPoint, setNearbyPoint] = useState(() => { const [latitude, longitude] = getLocationCoordinates('Rajiv Chowk'); return { latitude, longitude, label: 'Rajiv Chowk' }; });
-  const [nearbyStops, setNearbyStops] = useState([]); const [nearbyRoutes, setNearbyRoutes] = useState([]); const [nearbyBusy, setNearbyBusy] = useState(false); const [nearbyMessage, setNearbyMessage] = useState(''); const [locating, setLocating] = useState(false);
-  const [journeys, setJourneys] = useState(null); const [planError, setPlanError] = useState(''); const [busy, setBusy] = useState(false);
-  const { data: routes, loading: routesLoading, error: routesError, reload: reloadRoutes } = useApiResource(() => api.get(`${endpoints.transitRoutes}${mode === 'all' ? '' : `?mode=${mode}`}`), [mode]);
-  const { data: stops, loading: stopsLoading } = useApiResource(() => api.get(endpoints.transitStops()), []);
-  const { data: alerts, error: alertsError } = useApiResource(() => api.get(endpoints.transitAlerts), []);
-  const stopOptions = useMemo(() => stops || [], [stops]);
-  const matchingRoutes = Array.isArray(routes) && routes.length ? routes : nearbyRoutes.filter((route) => mode === 'all' || route.mode === mode);
-  const allStopOptions = useMemo(() => [...stopOptions, ...nearbyStops], [stopOptions, nearbyStops]);
-  const loadNearby = useCallback(async (point = nearbyPoint) => { setNearbyBusy(true); setNearbyMessage(''); try { const data = await api.get(`/transit/nearby?latitude=${point.latitude}&longitude=${point.longitude}&radius_m=4000`); setNearbyStops(data.stops || []); setNearbyRoutes(data.routes || []); setNearbyMessage(data.note || ''); } catch (err) { setNearbyStops([]); setNearbyRoutes([]); setNearbyMessage(err.message || 'Nearby transit data is unavailable right now.'); } finally { setNearbyBusy(false); } }, [nearbyPoint]);
-  useEffect(() => { loadNearby(); }, [nearbyPoint.latitude, nearbyPoint.longitude]);
-  const useCurrentLocation = () => { if (!navigator.geolocation) { setNearbyMessage('Location access is not supported by this browser.'); return; } setLocating(true); navigator.geolocation.getCurrentPosition(async ({ coords }) => { let label = 'Your current location'; try { const reverse = await api.get(`/routing/reverse-geocode?latitude=${coords.latitude}&longitude=${coords.longitude}`); label = reverse.label || label; } catch {} setNearbyPoint({ latitude: coords.latitude, longitude: coords.longitude, label }); setLocating(false); }, (err) => { setLocating(false); setNearbyMessage(err.code === 1 ? 'Location permission was denied. Allow location access and retry.' : 'Could not get your current location.'); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }); };
-  async function planTransit(event) {
-    event.preventDefault(); setBusy(true); setPlanError(''); setJourneys(null);
-    const origin = allStopOptions.find((stop) => (stop.name || '').toLowerCase() === from.toLowerCase()) || allStopOptions.find((stop) => (stop.name || '').toLowerCase().includes(from.toLowerCase()));
-    const destination = allStopOptions.find((stop) => (stop.name || '').toLowerCase() === to.toLowerCase()) || allStopOptions.find((stop) => (stop.name || '').toLowerCase().includes(to.toLowerCase()));
-    let originCoords = origin?.latitude != null && origin?.longitude != null ? [origin.latitude, origin.longitude] : null;
-    let destCoords = destination?.latitude != null && destination?.longitude != null ? [destination.latitude, destination.longitude] : null;
-    try { if (!originCoords) { const found = await api.get(`/routing/geocode?q=${encodeURIComponent(from)}&limit=1`); if (found.results?.[0]) originCoords = [found.results[0].latitude, found.results[0].longitude]; } if (!destCoords) { const found = await api.get(`/routing/geocode?q=${encodeURIComponent(to)}&limit=1`); if (found.results?.[0]) destCoords = [found.results[0].latitude, found.results[0].longitude]; } } catch {}
-    if (!originCoords || !destCoords) { setPlanError('Search for mapped origin and destination places, or pick a nearby stop.'); setBusy(false); return; }
-    try {
-      const query = new URLSearchParams({ origin_latitude: originCoords[0], origin_longitude: originCoords[1], destination_latitude: destCoords[0], destination_longitude: destCoords[1] });
-      setJourneys(await api.get(`/transit/plan?${query.toString()}`));
-    } catch (err) { setPlanError(err.message); }
-    finally { setBusy(false); }
-  }
-  return <>
-    <PageIntro eyebrow="PUBLIC TRANSPORT" title="Metro and bus, in one place" description="Find nearby mapped stops and route information; scheduled departures appear when a timetable is available." action={<button className="utility" onClick={reloadRoutes}><RefreshCw size={14}/> Refresh feeds</button>} />
-    <ErrorNotice message={routesError} onRetry={reloadRoutes}/>
-    <div className="transport-tabs">{[['all','All modes'],['metro','Metro'],['bus','Bus']].map(([value,label])=><button className={mode===value?'active':''} onClick={()=>setMode(value)} key={value}>{value==='bus'?<Bus size={15}/>:value==='metro'?<Train size={15}/>:<Navigation size={15}/>} {label}</button>)}</div>
-    <div className="transit-layout"><section className="panel transit-planner"><div className="panel-head"><div><div className="eyebrow">LIVE JOURNEY PLANNER</div><h3>Public transport trip</h3></div><Bus size={18}/></div><form onSubmit={planTransit} className="transit-form"><label>Starting from<input list="transit-stops" value={from} onChange={(e)=>setFrom(e.target.value)} required/><small>Use a stop name from the loaded GTFS feed when available.</small></label><label>Going to<input list="transit-stops" value={to} onChange={(e)=>setTo(e.target.value)} required/></label><datalist id="transit-stops">{allStopOptions.map((stop)=><option key={stop.id || `${stop.latitude}-${stop.longitude}`} value={stop.name}/>)}{fromSuggestions.map((place)=><option key={`from-${place.place_id || place.label}`} value={place.label}/>)}{toSuggestions.map((place)=><option key={`to-${place.place_id || place.label}`} value={place.label}/>)}</datalist><button className="primary full" disabled={busy}><Navigation size={15}/>{busy?'Finding journeys…':'Find public transport'}</button></form>
-      {planError && <div className="notice notice-error">{planError}</div>}{journeys && <div className="transit-journey-results"><b>{journeys.status === 'available' ? `${journeys.options?.length || 0} journey options` : 'No journey found'}</b>{(journeys.options || []).map((option, index) => <div className="transit-option" key={option.id || `${option.route_id}-${index}`}><div><b>{option.label || option.route_name || option.route_short_name || `Journey ${index + 1}`}</b><small>{option.mode || option.route_mode || 'Mode not supplied'}</small></div><span>{option.duration_seconds != null ? `${Math.round(option.duration_seconds / 60)} min` : 'Duration —'}</span></div>)}{(journeys.limitations || []).map((limitation) => <p className="api-note" key={limitation}>{limitation}</p>)}</div>}{!journeys && <div className="transit-result-placeholder"><MapPin size={16}/><span>Journey alternatives will appear after a successful API response.</span></div>}</section>
-      <section className="panel transit-routes"><div className="panel-head"><div><div className="eyebrow">NETWORK STATUS</div><h3>Configured public transport</h3></div><span className="status-pill">{matchingRoutes.length} routes</span></div>{routesLoading ? <div className="loading-lines">Loading public transport routes…</div> : matchingRoutes.length ? matchingRoutes.slice(0, 30).map((route) => <div className="transit-route-row" key={route.id}><span className="route-mode-icon" style={{borderColor: route.route_color ? `#${String(route.route_color).replace('#','')}` : undefined}}>{/bus/i.test(route.mode)?<Bus size={16}/>:<Train size={16}/>}</span><div><b>{route.short_name || route.long_name || route.external_id}</b><small>{route.long_name || route.agency_name || route.mode}</small></div><span className="route-mode-label">{route.mode}</span></div>) : <EmptyState title="No transit routes configured" description="No route metadata is available for this area yet. Nearby stop locations can still be browsed; departure times need an operator timetable or live feed."/>}</section></div>
-    <section className="panel nearby-transit-panel"><div className="panel-head"><div><div className="eyebrow">NEARBY NETWORK</div><h3>Transit stops around you</h3><p>{nearbyPoint.label} · 4 km radius</p></div><button className="utility" type="button" onClick={useCurrentLocation} disabled={locating}><LocateFixed size={14}/>{locating ? 'Finding location…' : 'Use my location'}</button></div>
-      {nearbyBusy ? <div className="loading-lines">Searching nearby stops…</div> : nearbyStops.length ? <><div className="nearby-transit-map"><CityMap city="Delhi NCR" markers={[{id:'transit-origin',lat:nearbyPoint.latitude,lng:nearbyPoint.longitude,title:nearbyPoint.label,kind:'critical'}, ...nearbyStops.slice(0,40).map((stop)=>({id:stop.id,lat:stop.latitude,lng:stop.longitude,title:stop.name,description:`${stop.mode} · ${(stop.distance_meters/1000).toFixed(1)} km`,kind:'normal'}))]} zoom={13}/></div><div className="nearby-transit-list">{nearbyStops.slice(0,12).map((stop)=><button type="button" className="nearby-transit-stop" key={stop.id} onClick={()=>setFrom(stop.name)}><span className="nearby-transit-icon">{stop.mode==='bus'?<Bus size={16}/>:<Train size={16}/>}</span><span><b>{stop.name}</b><small>{stop.mode.toUpperCase()}{stop.operator ? ` · ${stop.operator}` : ''} · {(stop.distance_meters/1000).toFixed(1)} km</small></span><span className="nearby-transit-select">Use as origin</span></button>)}</div></> : <EmptyState title="No nearby stops found" description={nearbyMessage || 'Try another location or increase the search radius. Stops are sourced from mapped OpenStreetMap data.'}/>}
-      {nearbyMessage && nearbyStops.length > 0 && <p className="api-note">{nearbyMessage}</p>}<p className="api-note">Mapped stop locations do not provide departure times by themselves. Schedules are displayed only when a matching GTFS timetable or real-time feed is available.</p>
+  const { city } = useApp();
+  const listId = useId();
+  const metroCity = METRO_CITIES[city.id] || 'delhi';
+  const defaults = city.metro || ['Rajiv Chowk', 'Akshardham'];
+  const [from, setFrom] = useState(defaults[0]);
+  const [to, setTo] = useState(defaults[1]);
+  const [asked, setAsked] = useState(defaults);
+  const result = useMemo(() => planMetroJourney(asked[0], asked[1], metroCity), [asked, metroCity]);
+  const stations = useMemo(() => metroStations.filter((item) => item.city === metroCity).map((item) => item.name).sort(), [metroCity]);
+
+  const [point, setPoint] = useState({ latitude: city.latitude, longitude: city.longitude, label: city.name });
+  const [kind, setKind] = useState('all');
+  const [near, setNear] = useState({ busy: true, stops: [], routes: [], error: '' });
+  const [retry, setRetry] = useState(0);
+  const [locating, setLocating] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    setNear((old) => ({ ...old, busy: true, error: '' }));
+    api.get(`/transit/nearby?latitude=${point.latitude}&longitude=${point.longitude}&radius_m=1500`, { timeoutMs: 22000, fallbackGraceMs: 0 })
+      .then((data) => { if (alive) setNear({ busy: false, stops: data.stops || [], routes: data.routes || [], error: '' }); })
+      .catch(() => { if (alive) setNear({ busy: false, stops: [], routes: [], error: 'Nearby stops aren’t loading right now.' }); });
+    return () => { alive = false; };
+  }, [point, retry]);
+  async function useHere() { setLocating(true); try { setPoint(await locateMe()); } catch (err) { setNear((old) => ({ ...old, error: err.message })); } finally { setLocating(false); } }
+  const stops = near.stops.filter((stop) => kind === 'all' || (kind === 'metro' ? stop.mode !== 'bus' : stop.mode === 'bus')).slice(0, 12);
+  const buses = near.routes.filter((route) => route.mode === 'bus').slice(0, 10);
+
+  return <div className="us-page">
+    <PageIntro title="Metro and bus" description={METRO_CITIES[city.id] ? `Plan a ${city.name} Metro trip and find stops around you.` : `${city.name} has no metro in this app yet, so the planner shows Delhi. Bus stops below are for ${city.name}.`}/>
+    <section className="panel us-metro">
+      <form onSubmit={(event) => { event.preventDefault(); setAsked([from, to]); }}>
+        <div className="us-place"><label htmlFor={`${listId}-from`}>From station</label><input id={`${listId}-from`} list={listId} value={from} onChange={(event) => setFrom(event.target.value)} required/></div>
+        <button type="button" className="icon-btn" aria-label="Swap stations" onClick={() => { setFrom(to); setTo(from); setAsked([to, from]); }}><ArrowUpDown size={17}/></button>
+        <div className="us-place"><label htmlFor={`${listId}-to`}>To station</label><input id={`${listId}-to`} list={listId} value={to} onChange={(event) => setTo(event.target.value)} required/></div>
+        <datalist id={listId}>{stations.map((name) => <option key={name} value={name}/>)}</datalist>
+        <button className="primary" type="submit"><TramFront size={16}/>Plan metro trip</button>
+      </form>
+      {result.options.length ? <div className="us-journeys">{result.options.map((journey) => <Journey key={journey.label} journey={journey}/>)}</div> : <p className="us-pad" role="alert">{result.reason} Pick a station from the list.</p>}
+      <p className="us-pad us-muted">Times are estimates from the line map: about 2 minutes a stop, 5 for each change and 3 to board. Check the last train and fare with the metro operator.</p>
     </section>
-    <div className="transit-status-cards"><section className="panel status-card"><Clock size={17}/><div><small>Stops in feed</small><b>{stopsLoading?'Loading…':stopOptions.length + nearbyStops.length}</b><span>Imported and nearby mapped stops</span></div></section><section className="panel status-card"><AlertTriangle size={17}/><div><small>Active service alerts</small><b>{Array.isArray(alerts)?alerts.length:'—'}</b><span>{alertsError?'Alerts unavailable':'From configured transit feed'}</span></div></section><section className="panel status-card"><Train size={17}/><div><small>Feed source</small><b>{matchingRoutes.some((route) => route.source === 'OpenStreetMap') ? 'OpenStreetMap' : 'GTFS / operator feed'}</b><span>Mapped routes do not include departure times</span></div></section></div>
-    {(Array.isArray(alerts) && alerts.length > 0) && <section className="panel transit-alerts"><div className="panel-head"><div><div className="eyebrow">SERVICE ALERTS</div><h3>Current notices</h3></div></div>{alerts.map((alert, index)=><div className="alert-row" key={alert.id || index}><span className="severity-dot severity-high"/><div><b>{alert.title || alert.summary || 'Service notice'}</b><small>{alert.description || alert.status || 'Details were not supplied by the feed.'}</small></div><ArrowRight size={14}/></div>)}</section>}
-  </>;
+    <section className="panel">
+      <div className="panel-head"><h3>Stops near {point.label}</h3><button type="button" className="utility" onClick={useHere} disabled={locating}><LocateFixed size={15}/>{locating ? 'Finding you…' : 'Use my location'}</button></div>
+      <div className="us-chips" role="group" aria-label="Kind of stop">{[['all', 'All'], ['metro', 'Metro and rail'], ['bus', 'Bus']].map(([id, label]) => <button key={id} type="button" aria-pressed={kind === id} className={kind === id ? 'on' : ''} onClick={() => setKind(id)}>{label}</button>)}</div>
+      <div className="us-traffic-layout us-stops">
+        <div>{near.error && <div className="us-pad"><ErrorNotice message={near.error} onRetry={() => setRetry(retry + 1)}/></div>}
+          {near.busy ? <p className="us-pad us-muted" role="status">Looking for stops…</p> : stops.length ? <ul className="us-roads">{stops.map((stop) => <li key={stop.id}>{stop.mode === 'bus' ? <Bus size={17}/> : <Train size={17}/>}<span className="us-road-name"><b>{stop.name}</b><small>{{ metro: 'Metro', rail: 'Railway station', tram: 'Tram', bus: 'Bus stop' }[stop.mode]}</small></span><span className="us-road-speed"><b>{formatDistance(stop.distance_meters)}</b><small><a href={`https://www.google.com/maps/dir/?api=1&destination=${stop.latitude},${stop.longitude}&travelmode=walking`} target="_blank" rel="noreferrer"><Navigation size={12}/> Walk</a></small></span></li>)}</ul> : !near.error && <p className="us-pad us-muted">No stops of this kind are mapped within 1.5 km.</p>}
+          {buses.length > 0 && kind !== 'metro' && <p className="us-pad us-muted"><b>Bus routes passing here:</b> {[...new Set(buses.map((route) => route.short_name || route.long_name))].join(', ')}</p>}
+        </div>
+        <div className="us-map-panel"><CityMap zoom={14} markers={[{ id: 'here', lat: point.latitude, lng: point.longitude, title: point.label, kind: 'here' }, ...stops.map((stop) => ({ id: stop.id, lat: stop.latitude, lng: stop.longitude, title: stop.name, description: formatDistance(stop.distance_meters), kind: stop.mode === 'bus' ? 'busy' : 'normal' }))]}/></div>
+      </div>
+    </section>
+  </div>;
 }

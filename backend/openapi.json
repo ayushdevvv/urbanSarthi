@@ -63,18 +63,18 @@
         }
       }
     },
-    "/api/v1/routing/plan": {
+    "/api/v1/access/login": {
       "post": {
         "tags": [
-          "Citizen mobility"
+          "Authority access"
         ],
-        "summary": "Plan Route",
-        "operationId": "plan_route_api_v1_routing_plan_post",
+        "summary": "Login",
+        "operationId": "login_api_v1_access_login_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RoutePlanIn"
+                "$ref": "#/components/schemas/LoginInput"
               }
             }
           },
@@ -85,9 +85,654 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/access/status": {
+      "get": {
+        "tags": [
+          "Authority access"
+        ],
+        "summary": "Access Status",
+        "operationId": "access_status_api_v1_access_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/citizen/chat": {
+      "post": {
+        "tags": [
+          "Traffic Intelligence Agents"
+        ],
+        "summary": "Citizen Agent Chat",
+        "description": "Run the Citizen AI Agent: route advisor, traffic, AQI, and incident tracking.",
+        "operationId": "citizen_agent_chat_api_v1_agent_citizen_chat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CitizenChatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/authority/chat": {
+      "post": {
+        "tags": [
+          "Traffic Intelligence Agents"
+        ],
+        "summary": "Authority Agent Chat",
+        "description": "Run the Authority AI Agent: YOLO counts, SUMO intervention simulation, incident triage.",
+        "operationId": "authority_agent_chat_api_v1_agent_authority_chat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorityChatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/incidents": {
+      "post": {
+        "tags": [
+          "Traffic Intelligence Agents"
+        ],
+        "summary": "Submit Incident",
+        "description": "Submit a citizen incident report with instant tracking ID.",
+        "operationId": "submit_incident_api_v1_agent_incidents_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IncidentReportCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/incidents/{report_id}": {
+      "get": {
+        "tags": [
+          "Traffic Intelligence Agents"
+        ],
+        "summary": "Get Incident Status",
+        "description": "Look up status of an incident report by tracking ID.",
+        "operationId": "get_incident_status_api_v1_agent_incidents__report_id__get",
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Report Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/authority/incidents": {
+      "get": {
+        "tags": [
+          "Traffic Intelligence Agents"
+        ],
+        "summary": "List Operator Incidents",
+        "description": "List incident reports for operator triage.",
+        "operationId": "list_operator_incidents_api_v1_agent_authority_incidents_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/authority/incidents/{report_id}": {
+      "patch": {
+        "tags": [
+          "Traffic Intelligence Agents"
+        ],
+        "summary": "Update Operator Incident",
+        "description": "Update review status of an incident report.",
+        "operationId": "update_operator_incident_api_v1_agent_authority_incidents__report_id__patch",
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Report Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IncidentStatusUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/status": {
+      "get": {
+        "tags": [
+          "Traffic Intelligence Agents"
+        ],
+        "summary": "Agent Status",
+        "description": "What the two assistants can do on this server.",
+        "operationId": "agent_status_api_v1_agent_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/routing/plan": {
+      "post": {
+        "tags": [
+          "Citizen mobility"
+        ],
+        "summary": "Plan Route",
+        "operationId": "plan_route_api_v1_routing_plan_post",
+        "parameters": [
+          {
+            "name": "x-visitor-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Visitor-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoutePlanIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RoutePlanOut"
                 }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/routing/geocode": {
+      "get": {
+        "tags": [
+          "Citizen mobility"
+        ],
+        "summary": "Geocode Location",
+        "description": "Search for a place in India: OpenStreetMap's own geocoder first, Photon if that one is busy.",
+        "operationId": "geocode_location_api_v1_routing_geocode_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 180,
+              "title": "Q"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 8,
+              "minimum": 1,
+              "default": 5,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/routing/suggest": {
+      "get": {
+        "tags": [
+          "Citizen mobility"
+        ],
+        "summary": "Suggest Locations",
+        "description": "Type-ahead place names. Photon is built for this; Nominatim's rules forbid it.",
+        "operationId": "suggest_locations_api_v1_routing_suggest_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 180,
+              "title": "Q"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 8,
+              "minimum": 1,
+              "default": 6,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "latitude",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 90,
+                  "minimum": -90
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Latitude"
+            }
+          },
+          {
+            "name": "longitude",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 180,
+                  "minimum": -180
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Longitude"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/routing/reverse-geocode": {
+      "get": {
+        "tags": [
+          "Citizen mobility"
+        ],
+        "summary": "Reverse Geocode",
+        "operationId": "reverse_geocode_api_v1_routing_reverse_geocode_get",
+        "parameters": [
+          {
+            "name": "latitude",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 90,
+              "minimum": -90,
+              "title": "Latitude"
+            }
+          },
+          {
+            "name": "longitude",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 180,
+              "minimum": -180,
+              "title": "Longitude"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/routing/nearby-places": {
+      "get": {
+        "tags": [
+          "Citizen mobility"
+        ],
+        "summary": "Nearby Places",
+        "description": "Find real mapped places around the selected location.",
+        "operationId": "nearby_places_api_v1_routing_nearby_places_get",
+        "parameters": [
+          {
+            "name": "latitude",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 90,
+              "minimum": -90,
+              "title": "Latitude"
+            }
+          },
+          {
+            "name": "longitude",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 180,
+              "minimum": -180,
+              "title": "Longitude"
+            }
+          },
+          {
+            "name": "radius_m",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 250,
+              "default": 2500,
+              "title": "Radius M"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 20,
+              "pattern": "^(all|food|health|sights|essentials)$",
+              "default": "all",
+              "title": "Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           },
@@ -131,6 +776,22 @@
               "default": 0,
               "title": "Offset"
             }
+          },
+          {
+            "name": "x-visitor-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Visitor-Id"
+            }
           }
         ],
         "responses": {
@@ -159,9 +820,116 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "Citizen mobility"
+        ],
+        "summary": "Save Trip",
+        "description": "Save one chosen route. Saving the same planned journey again updates it instead of adding a copy.",
+        "operationId": "save_trip_api_v1_trips_post",
+        "parameters": [
+          {
+            "name": "x-visitor-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Visitor-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TripSaveIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/trips/{trip_id}": {
+      "delete": {
+        "tags": [
+          "Citizen mobility"
+        ],
+        "summary": "Delete Trip",
+        "operationId": "delete_trip_api_v1_trips__trip_id__delete",
+        "parameters": [
+          {
+            "name": "trip_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Trip Id"
+            }
+          },
+          {
+            "name": "x-visitor-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Visitor-Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "get": {
         "tags": [
           "Citizen mobility"
@@ -176,6 +944,22 @@
             "schema": {
               "type": "integer",
               "title": "Trip Id"
+            }
+          },
+          {
+            "name": "x-visitor-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Visitor-Id"
             }
           }
         ],
@@ -218,6 +1002,22 @@
             "schema": {
               "type": "integer",
               "title": "Trip Id"
+            }
+          },
+          {
+            "name": "x-visitor-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Visitor-Id"
             }
           }
         ],
@@ -268,6 +1068,22 @@
               "type": "integer",
               "title": "Route Option Id"
             }
+          },
+          {
+            "name": "x-visitor-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Visitor-Id"
+            }
           }
         ],
         "responses": {
@@ -309,6 +1125,22 @@
             "schema": {
               "type": "integer",
               "title": "Trip Id"
+            }
+          },
+          {
+            "name": "x-visitor-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Visitor-Id"
             }
           }
         ],
@@ -352,6 +1184,22 @@
               "type": "integer",
               "title": "Trip Id"
             }
+          },
+          {
+            "name": "x-visitor-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Visitor-Id"
+            }
           }
         ],
         "responses": {
@@ -394,6 +1242,22 @@
               "type": "integer",
               "title": "Trip Id"
             }
+          },
+          {
+            "name": "x-visitor-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Visitor-Id"
+            }
           }
         ],
         "responses": {
@@ -404,6 +1268,299 @@
                 "schema": {
                   "$ref": "#/components/schemas/TripOut"
                 }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/traffic/nearby-roads": {
+      "get": {
+        "tags": [
+          "Traffic intelligence"
+        ],
+        "summary": "Nearby Road Traffic",
+        "description": "Return named nearby roads with current flow or recent registered-junction observations.",
+        "operationId": "nearby_road_traffic_api_v1_traffic_nearby_roads_get",
+        "parameters": [
+          {
+            "name": "latitude",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 90,
+              "minimum": -90,
+              "title": "Latitude"
+            }
+          },
+          {
+            "name": "longitude",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 180,
+              "minimum": -180,
+              "title": "Longitude"
+            }
+          },
+          {
+            "name": "radius_m",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 5000,
+              "minimum": 500,
+              "default": 2500,
+              "title": "Radius M"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/traffic/current": {
+      "get": {
+        "tags": [
+          "Traffic intelligence"
+        ],
+        "summary": "Current Traffic",
+        "description": "Fetch a current road segment snapshot from TomTom when configured. The API key stays server side.",
+        "operationId": "current_traffic_api_v1_traffic_current_get",
+        "parameters": [
+          {
+            "name": "latitude",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": 90,
+              "minimum": -90,
+              "default": 28.6139,
+              "title": "Latitude"
+            }
+          },
+          {
+            "name": "longitude",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": 180,
+              "minimum": -180,
+              "default": 77.209,
+              "title": "Longitude"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/traffic/simulation": {
+      "get": {
+        "tags": [
+          "Traffic intelligence"
+        ],
+        "summary": "Traffic Simulation",
+        "description": "Forecast 30 minutes using the supplied SUMO dataset and trained model.",
+        "operationId": "traffic_simulation_api_v1_traffic_simulation_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/traffic/simulation/scenario": {
+      "get": {
+        "tags": [
+          "Traffic intelligence"
+        ],
+        "summary": "Traffic Simulation Scenario",
+        "description": "Return a multi-step forecast timeline for interactive 60-minute playback.",
+        "operationId": "traffic_simulation_scenario_api_v1_traffic_simulation_scenario_get",
+        "parameters": [
+          {
+            "name": "minutes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 60,
+              "minimum": 15,
+              "default": 60,
+              "title": "Minutes"
+            }
+          },
+          {
+            "name": "step_minutes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 15,
+              "minimum": 1,
+              "default": 5,
+              "title": "Step Minutes"
+            }
+          },
+          {
+            "name": "scenario",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(baseline|demand_surge|signal_priority)$",
+              "default": "baseline",
+              "title": "Scenario"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/traffic/simulation/signal-plans": {
+      "get": {
+        "tags": [
+          "Traffic intelligence"
+        ],
+        "summary": "Signal Plan Results",
+        "description": "Measured results of the twelve preset plans against fixed 42/42 timing.",
+        "operationId": "signal_plan_results_api_v1_traffic_simulation_signal_plans_get",
+        "parameters": [
+          {
+            "name": "include_playback",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Playback"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/traffic/simulation/plan-scenario": {
+      "post": {
+        "tags": [
+          "Traffic intelligence"
+        ],
+        "summary": "Simulate Custom Plan",
+        "description": "Run someone's own signal timings in SUMO next to fixed 42/42 timing.",
+        "operationId": "simulate_custom_plan_api_v1_traffic_simulation_plan_scenario_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Payload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           },
@@ -778,6 +1935,407 @@
         }
       }
     },
+    "/api/v1/traffic-detection/video-status": {
+      "get": {
+        "tags": [
+          "Traffic AI"
+        ],
+        "summary": "Traffic Video Status",
+        "operationId": "traffic_video_status_api_v1_traffic_detection_video_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/traffic-detection/analyze-video": {
+      "post": {
+        "tags": [
+          "Traffic AI"
+        ],
+        "summary": "Analyze Traffic Video",
+        "operationId": "analyze_traffic_video_api_v1_traffic_detection_analyze_video_post",
+        "parameters": [
+          {
+            "name": "confidence",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": 0.9,
+              "minimum": 0.05,
+              "default": 0.25,
+              "title": "Confidence"
+            }
+          },
+          {
+            "name": "sample_every_seconds",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 5,
+              "minimum": 1,
+              "default": 1,
+              "title": "Sample Every Seconds"
+            }
+          },
+          {
+            "name": "approach_rois",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "JSON array of normalized camera polygons keyed to canonical signal movements",
+              "title": "Approach Rois"
+            },
+            "description": "JSON array of normalized camera polygons keyed to canonical signal movements"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_analyze_traffic_video_api_v1_traffic_detection_analyze_video_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/traffic-detection/ops-workflow": {
+      "post": {
+        "tags": [
+          "Traffic AI"
+        ],
+        "summary": "Run Traffic Ops Workflow",
+        "description": "Persist measured video evidence, run safe analysis tools, and create a human-reviewed draft.",
+        "operationId": "run_traffic_ops_workflow_api_v1_traffic_detection_ops_workflow_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpsWorkflowIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/air-intelligence/factors": {
+      "get": {
+        "tags": [
+          "Air Intelligence"
+        ],
+        "summary": "List Emission Factors",
+        "description": "Return the factor profiles, source metadata, units and assumptions used by the estimator.",
+        "operationId": "list_emission_factors_api_v1_air_intelligence_factors_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/air-intelligence/emissions/estimate": {
+      "post": {
+        "tags": [
+          "Air Intelligence"
+        ],
+        "summary": "Estimate Traffic Emissions",
+        "operationId": "estimate_traffic_emissions_api_v1_air_intelligence_emissions_estimate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmissionsEstimateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/air-intelligence/hotspots": {
+      "get": {
+        "tags": [
+          "Air Intelligence"
+        ],
+        "summary": "Pollution Hotspots",
+        "description": "Rank junctions using latest traffic, estimated emissions and nearest recent AQI.",
+        "operationId": "pollution_hotspots_api_v1_air_intelligence_hotspots_get",
+        "parameters": [
+          {
+            "name": "corridor_distance_km",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": 100,
+              "minimum": 0.001,
+              "description": "Operator assumption for the monitored corridor length",
+              "default": 0.5,
+              "title": "Corridor Distance Km"
+            },
+            "description": "Operator assumption for the monitored corridor length"
+          },
+          {
+            "name": "aqi_radius_km",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": 30,
+              "minimum": 0.1,
+              "default": 5.0,
+              "title": "Aqi Radius Km"
+            }
+          },
+          {
+            "name": "observation_hours",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 168,
+              "minimum": 1,
+              "default": 24,
+              "title": "Observation Hours"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/air-intelligence/signal-plans/optimize": {
+      "post": {
+        "tags": [
+          "Air Intelligence"
+        ],
+        "summary": "Optimize Signal Plan",
+        "operationId": "optimize_signal_plan_api_v1_air_intelligence_signal_plans_optimize_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignalOptimizeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/air-intelligence/simulations/compare": {
+      "post": {
+        "tags": [
+          "Air Intelligence"
+        ],
+        "summary": "Compare Scenarios",
+        "operationId": "compare_scenarios_api_v1_air_intelligence_simulations_compare_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScenarioCompareIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/air-intelligence/reports/{simulation_id}": {
+      "get": {
+        "tags": [
+          "Air Intelligence"
+        ],
+        "summary": "Get Environmental Report",
+        "operationId": "get_environmental_report_api_v1_air_intelligence_reports__simulation_id__get",
+        "parameters": [
+          {
+            "name": "simulation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Simulation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/aqi/observations": {
       "get": {
         "tags": [
@@ -989,6 +2547,114 @@
         }
       }
     },
+    "/api/v1/aqi/location-forecast": {
+      "get": {
+        "tags": [
+          "Air quality"
+        ],
+        "summary": "Location Aqi Forecast",
+        "description": "Location-based air-quality outlook. Prefer OpenWeather when weather_api_key is configured, then fall back to Open-Meteo/CAMS.",
+        "operationId": "location_aqi_forecast_api_v1_aqi_location_forecast_get",
+        "parameters": [
+          {
+            "name": "latitude",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 90,
+              "minimum": -90,
+              "title": "Latitude"
+            }
+          },
+          {
+            "name": "longitude",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 180,
+              "minimum": -180,
+              "title": "Longitude"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/aqi/hourly": {
+      "get": {
+        "tags": [
+          "Air quality"
+        ],
+        "summary": "Hourly Pollutants",
+        "description": "Hourly pollutants for the last 24 and next 24 hours, for working out the Indian AQI in the app.\n\nBrowsers normally ask Open-Meteo directly. This is the backup for networks that block it.",
+        "operationId": "hourly_pollutants_api_v1_aqi_hourly_get",
+        "parameters": [
+          {
+            "name": "latitude",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 90,
+              "minimum": -90,
+              "title": "Latitude"
+            }
+          },
+          {
+            "name": "longitude",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 180,
+              "minimum": -180,
+              "title": "Longitude"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/aqi-vision/status": {
       "get": {
         "tags": [
@@ -1020,6 +2686,46 @@
             "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/Body_analyze_aqi_api_v1_aqi_vision_analyze_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/aqi-vision/predict-form": {
+      "post": {
+        "tags": [
+          "AQI AI"
+        ],
+        "summary": "Predict Aqi From Form",
+        "description": "Form only inference. Neutral image tensors preserve the supplied model's multimodal interface.",
+        "operationId": "predict_aqi_from_form_api_v1_aqi_vision_predict_form_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_predict_aqi_from_form_api_v1_aqi_vision_predict_form_post"
               }
             }
           },
@@ -1199,6 +2905,72 @@
                   },
                   "title": "Response List Stops Api V1 Transit Stops Get"
                 }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/transit/nearby": {
+      "get": {
+        "tags": [
+          "Public transport"
+        ],
+        "summary": "Nearby Transit",
+        "description": "Find mapped stops nearby independently of imported GTFS data.",
+        "operationId": "nearby_transit_api_v1_transit_nearby_get",
+        "parameters": [
+          {
+            "name": "latitude",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 90,
+              "minimum": -90,
+              "title": "Latitude"
+            }
+          },
+          {
+            "name": "longitude",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 180,
+              "minimum": -180,
+              "title": "Longitude"
+            }
+          },
+          {
+            "name": "radius_m",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 250,
+              "default": 2500,
+              "title": "Radius M"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           },
@@ -2263,6 +4035,24 @@
         ],
         "summary": "Request Ticket",
         "operationId": "request_ticket_api_v1_ticketing_orders_post",
+        "parameters": [
+          {
+            "name": "x-visitor-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Visitor-Id"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -2322,6 +4112,22 @@
               "default": 0,
               "title": "Offset"
             }
+          },
+          {
+            "name": "x-visitor-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Visitor-Id"
+            }
           }
         ],
         "responses": {
@@ -2368,6 +4174,22 @@
               "type": "integer",
               "title": "Order Id"
             }
+          },
+          {
+            "name": "x-visitor-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Visitor-Id"
+            }
           }
         ],
         "responses": {
@@ -2410,6 +4232,22 @@
               "type": "integer",
               "title": "Order Id"
             }
+          },
+          {
+            "name": "x-visitor-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Visitor-Id"
+            }
           }
         ],
         "responses": {
@@ -2443,12 +4281,40 @@
         ],
         "summary": "Ticketing Provider Status",
         "operationId": "ticketing_provider_status_api_v1_ticketing_provider_status_get",
+        "parameters": [
+          {
+            "name": "x-visitor-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Visitor-Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
               }
             }
           }
@@ -2462,12 +4328,40 @@
         ],
         "summary": "My Mobility Analytics",
         "operationId": "my_mobility_analytics_api_v1_analytics_my_mobility_get",
+        "parameters": [
+          {
+            "name": "x-visitor-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Visitor-Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
               }
             }
           }
@@ -3042,6 +4936,1093 @@
           }
         }
       }
+    },
+    "/api/v1/mobile-intelligence/devices/provision": {
+      "post": {
+        "tags": [
+          "Mobile Environmental Intelligence"
+        ],
+        "summary": "Provision Device",
+        "description": "Register a physical node and issue a one-time end-user claim code.\n\nThe device owner enters this claim code in the ESP32's password-protected\nWi-Fi setup portal. The device creates its own random device key locally;\nthe API stores only a hash of that key.",
+        "operationId": "provision_device_api_v1_mobile_intelligence_devices_provision_post",
+        "parameters": [
+          {
+            "name": "X-IoT-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Iot-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceProvisionIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mobile-intelligence/devices/claim": {
+      "post": {
+        "tags": [
+          "Mobile Environmental Intelligence"
+        ],
+        "summary": "Claim Device",
+        "description": "Public, one-time device enrollment used by the local Wi-Fi setup portal.",
+        "operationId": "claim_device_api_v1_mobile_intelligence_devices_claim_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceClaimIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mobile-intelligence/devices/{device_id}/rotate-claim": {
+      "post": {
+        "tags": [
+          "Mobile Environmental Intelligence"
+        ],
+        "summary": "Rotate Claim",
+        "description": "Revoke the current device key and issue a fresh one-time setup code.",
+        "operationId": "rotate_claim_api_v1_mobile_intelligence_devices__device_id__rotate_claim_post",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          },
+          {
+            "name": "X-IoT-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Iot-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mobile-intelligence/telemetry/batch": {
+      "post": {
+        "tags": [
+          "Mobile Environmental Intelligence"
+        ],
+        "summary": "Ingest Batch",
+        "operationId": "ingest_batch_api_v1_mobile_intelligence_telemetry_batch_post",
+        "parameters": [
+          {
+            "name": "X-Device-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Device-Id"
+            }
+          },
+          {
+            "name": "X-Device-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Device-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelemetryBatchIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mobile-intelligence/overview": {
+      "get": {
+        "tags": [
+          "Mobile Environmental Intelligence"
+        ],
+        "summary": "Overview",
+        "operationId": "overview_api_v1_mobile_intelligence_overview_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mobile-intelligence/vehicles": {
+      "get": {
+        "tags": [
+          "Mobile Environmental Intelligence"
+        ],
+        "summary": "Vehicles",
+        "description": "Return the device registry plus the newest accepted ESP32 sample per node.",
+        "operationId": "vehicles_api_v1_mobile_intelligence_vehicles_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mobile-intelligence/heatmap": {
+      "get": {
+        "tags": [
+          "Mobile Environmental Intelligence"
+        ],
+        "summary": "Heatmap",
+        "operationId": "heatmap_api_v1_mobile_intelligence_heatmap_get",
+        "parameters": [
+          {
+            "name": "hours",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 168,
+              "minimum": 1,
+              "default": 2,
+              "title": "Hours"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 15000,
+              "minimum": 1,
+              "default": 3000,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mobile-intelligence/hotspots": {
+      "get": {
+        "tags": [
+          "Mobile Environmental Intelligence"
+        ],
+        "summary": "Hotspots",
+        "operationId": "hotspots_api_v1_mobile_intelligence_hotspots_get",
+        "parameters": [
+          {
+            "name": "hours",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 168,
+              "minimum": 1,
+              "default": 24,
+              "title": "Hours"
+            }
+          },
+          {
+            "name": "min_samples",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 5000,
+              "minimum": 1,
+              "default": 3,
+              "title": "Min Samples"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 30,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mobile-intelligence/coverage": {
+      "get": {
+        "tags": [
+          "Mobile Environmental Intelligence"
+        ],
+        "summary": "Coverage",
+        "operationId": "coverage_api_v1_mobile_intelligence_coverage_get",
+        "parameters": [
+          {
+            "name": "min_latitude",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 90,
+                  "minimum": -90
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Latitude"
+            }
+          },
+          {
+            "name": "min_longitude",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 180,
+                  "minimum": -180
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Longitude"
+            }
+          },
+          {
+            "name": "max_latitude",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 90,
+                  "minimum": -90
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Latitude"
+            }
+          },
+          {
+            "name": "max_longitude",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 180,
+                  "minimum": -180
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Longitude"
+            }
+          },
+          {
+            "name": "hours",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 168,
+              "minimum": 1,
+              "default": 24,
+              "title": "Hours"
+            }
+          },
+          {
+            "name": "gap_limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2000,
+              "minimum": 1,
+              "default": 500,
+              "title": "Gap Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mobile-intelligence/assets": {
+      "post": {
+        "tags": [
+          "Mobile Environmental Intelligence"
+        ],
+        "summary": "Create Asset",
+        "operationId": "create_asset_api_v1_mobile_intelligence_assets_post",
+        "parameters": [
+          {
+            "name": "X-IoT-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Iot-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SensitiveAssetIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mobile-intelligence/assets/impact": {
+      "get": {
+        "tags": [
+          "Mobile Environmental Intelligence"
+        ],
+        "summary": "Asset Impact",
+        "operationId": "asset_impact_api_v1_mobile_intelligence_assets_impact_get",
+        "parameters": [
+          {
+            "name": "hours",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 168,
+              "minimum": 1,
+              "default": 6,
+              "title": "Hours"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mobile-intelligence/interventions/evaluate": {
+      "post": {
+        "tags": [
+          "Mobile Environmental Intelligence"
+        ],
+        "summary": "Evaluate Interventions",
+        "operationId": "evaluate_interventions_api_v1_mobile_intelligence_interventions_evaluate_post",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 30,
+              "minimum": 1,
+              "default": 7,
+              "title": "Days"
+            }
+          },
+          {
+            "name": "X-IoT-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Iot-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mobile-intelligence/interventions": {
+      "get": {
+        "tags": [
+          "Mobile Environmental Intelligence"
+        ],
+        "summary": "Interventions",
+        "operationId": "interventions_api_v1_mobile_intelligence_interventions_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(open|acknowledged|resolved|all)$",
+              "default": "open",
+              "title": "Status"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mobile-intelligence/interventions/{intervention_id}": {
+      "patch": {
+        "tags": [
+          "Mobile Environmental Intelligence"
+        ],
+        "summary": "Update Intervention",
+        "operationId": "update_intervention_api_v1_mobile_intelligence_interventions__intervention_id__patch",
+        "parameters": [
+          {
+            "name": "intervention_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Intervention Id"
+            }
+          },
+          {
+            "name": "X-IoT-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Iot-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InterventionUpdateIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mobile-intelligence/devices/{device_id}/calibration": {
+      "patch": {
+        "tags": [
+          "Mobile Environmental Intelligence"
+        ],
+        "summary": "Update Calibration",
+        "operationId": "update_calibration_api_v1_mobile_intelligence_devices__device_id__calibration_patch",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          },
+          {
+            "name": "X-IoT-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Iot-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceCalibrationIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mobile-intelligence/devices/{device_id}/rotate-key": {
+      "post": {
+        "tags": [
+          "Mobile Environmental Intelligence"
+        ],
+        "summary": "Rotate Key",
+        "operationId": "rotate_key_api_v1_mobile_intelligence_devices__device_id__rotate_key_post",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          },
+          {
+            "name": "X-IoT-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Iot-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/iot/telemetry": {
+      "post": {
+        "tags": [
+          "Live IoT"
+        ],
+        "summary": "Receive",
+        "operationId": "receive_api_v1_iot_telemetry_post",
+        "parameters": [
+          {
+            "name": "x-device-id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "X-Device-Id"
+            }
+          },
+          {
+            "name": "x-ingestion-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "X-Ingestion-Key"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/iot/latest": {
+      "get": {
+        "tags": [
+          "Live IoT"
+        ],
+        "summary": "Latest",
+        "operationId": "latest_api_v1_iot_latest_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/iot/replay": {
+      "get": {
+        "tags": [
+          "Live IoT"
+        ],
+        "summary": "Replay",
+        "description": "The best recent recording, for showing the network while the device is switched off.\n\nA gap of more than ten minutes starts a new recording. Drives with GPS are preferred,\nthen longer ones. Everything here was sent by the real device.",
+        "operationId": "replay_api_v1_iot_replay_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 400,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/iot/history": {
+      "get": {
+        "tags": [
+          "Live IoT"
+        ],
+        "summary": "History",
+        "operationId": "history_api_v1_iot_history_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/iot/overview": {
+      "get": {
+        "tags": [
+          "Live IoT"
+        ],
+        "summary": "Overview",
+        "operationId": "overview_api_v1_iot_overview_get",
+        "parameters": [
+          {
+            "name": "hours",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 24,
+              "title": "Hours"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3335,17 +6316,71 @@
         ],
         "title": "AqiObservationOut"
       },
+      "AuthorityChatRequest": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 600,
+            "minLength": 2,
+            "title": "Query"
+          },
+          "latitude": {
+            "type": "number",
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Latitude",
+            "default": 28.6139
+          },
+          "longitude": {
+            "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Longitude",
+            "default": 77.209
+          },
+          "action_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action Type"
+          },
+          "action_payload": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action Payload"
+          }
+        },
+        "type": "object",
+        "required": [
+          "query"
+        ],
+        "title": "AuthorityChatRequest"
+      },
       "Body_analyze_aqi_api_v1_aqi_vision_analyze_post": {
         "properties": {
           "front_image": {
             "type": "string",
             "format": "binary",
+            "contentMediaType": "application/octet-stream",
             "title": "Front Image",
             "description": "Front road view: JPG, PNG, or WebP"
           },
           "rear_image": {
             "type": "string",
             "format": "binary",
+            "contentMediaType": "application/octet-stream",
             "title": "Rear Image",
             "description": "Rear road view: JPG, PNG, or WebP"
           },
@@ -3400,6 +6435,7 @@
           "file": {
             "type": "string",
             "format": "binary",
+            "contentMediaType": "application/octet-stream",
             "title": "File"
           }
         },
@@ -3409,11 +6445,100 @@
         ],
         "title": "Body_analyze_traffic_image_api_v1_traffic_detection_analyze_post"
       },
+      "Body_analyze_traffic_video_api_v1_traffic_detection_analyze_video_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_analyze_traffic_video_api_v1_traffic_detection_analyze_video_post"
+      },
+      "Body_predict_aqi_from_form_api_v1_aqi_vision_predict_form_post": {
+        "properties": {
+          "pm25": {
+            "type": "number",
+            "maximum": 2000.0,
+            "minimum": 0.0,
+            "title": "Pm25"
+          },
+          "pm10": {
+            "type": "number",
+            "maximum": 2000.0,
+            "minimum": 0.0,
+            "title": "Pm10"
+          },
+          "temperature": {
+            "type": "number",
+            "maximum": 70.0,
+            "minimum": -50.0,
+            "title": "Temperature"
+          },
+          "humidity": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Humidity"
+          },
+          "season": {
+            "type": "string",
+            "title": "Season"
+          },
+          "day_or_night": {
+            "type": "string",
+            "title": "Day Or Night"
+          },
+          "city": {
+            "type": "string",
+            "title": "City",
+            "default": "Unknown city"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pm25",
+          "pm10",
+          "temperature",
+          "humidity",
+          "season",
+          "day_or_night"
+        ],
+        "title": "Body_predict_aqi_from_form_api_v1_aqi_vision_predict_form_post"
+      },
       "Body_upload_gtfs_api_v1_transit_gtfs_import_post": {
         "properties": {
           "file": {
             "type": "string",
             "format": "binary",
+            "contentMediaType": "application/octet-stream",
             "title": "File"
           }
         },
@@ -3422,6 +6547,78 @@
           "file"
         ],
         "title": "Body_upload_gtfs_api_v1_transit_gtfs_import_post"
+      },
+      "CitizenChatRequest": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 600,
+            "minLength": 2,
+            "title": "Query"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 90.0,
+                "minimum": -90.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 180.0,
+                "minimum": -180.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
+          "dest_latitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 90.0,
+                "minimum": -90.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dest Latitude"
+          },
+          "dest_longitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 180.0,
+                "minimum": -180.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dest Longitude"
+          },
+          "preference": {
+            "type": "string",
+            "title": "Preference",
+            "default": "balanced"
+          }
+        },
+        "type": "object",
+        "required": [
+          "query"
+        ],
+        "title": "CitizenChatRequest"
       },
       "CityAlertCreateIn": {
         "properties": {
@@ -3713,6 +6910,226 @@
         ],
         "title": "DataSourceUpsertIn"
       },
+      "DeviceCalibrationIn": {
+        "properties": {
+          "calibration_status": {
+            "type": "string",
+            "enum": [
+              "uncalibrated",
+              "collocated",
+              "reference_calibrated"
+            ],
+            "title": "Calibration Status"
+          },
+          "pm25_slope": {
+            "type": "number",
+            "maximum": 5.0,
+            "minimum": 0.1,
+            "title": "Pm25 Slope"
+          },
+          "pm25_offset": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": -100.0,
+            "title": "Pm25 Offset"
+          },
+          "pm10_slope": {
+            "type": "number",
+            "maximum": 5.0,
+            "minimum": 0.1,
+            "title": "Pm10 Slope"
+          },
+          "pm10_offset": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": -100.0,
+            "title": "Pm10 Offset"
+          },
+          "calibration_note": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 3,
+            "title": "Calibration Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "calibration_status",
+          "pm25_slope",
+          "pm25_offset",
+          "pm10_slope",
+          "pm10_offset",
+          "calibration_note"
+        ],
+        "title": "DeviceCalibrationIn"
+      },
+      "DeviceClaimIn": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 3,
+            "pattern": "^[A-Za-z0-9_.-]+$",
+            "title": "Device Id"
+          },
+          "claim_code": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 20,
+            "title": "Claim Code"
+          },
+          "device_key": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 32,
+            "title": "Device Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_id",
+          "claim_code",
+          "device_key"
+        ],
+        "title": "DeviceClaimIn"
+      },
+      "DeviceProvisionIn": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 3,
+            "pattern": "^[A-Za-z0-9_.-]+$",
+            "title": "Device Id"
+          },
+          "vehicle_id": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Vehicle Id"
+          },
+          "vehicle_type": {
+            "type": "string",
+            "enum": [
+              "bus",
+              "school_bus",
+              "ambulance",
+              "municipal",
+              "fleet",
+              "test_vehicle"
+            ],
+            "title": "Vehicle Type",
+            "default": "bus"
+          },
+          "display_name": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Display Name",
+            "default": "Mobile air node"
+          },
+          "sensor_model": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Sensor Model",
+            "default": "PMS5003"
+          },
+          "sampling_interval_seconds": {
+            "type": "integer",
+            "maximum": 300.0,
+            "minimum": 1.0,
+            "title": "Sampling Interval Seconds",
+            "default": 5
+          },
+          "setup_ap_ssid": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setup Ap Ssid"
+          },
+          "claim_expires_in_hours": {
+            "type": "integer",
+            "maximum": 720.0,
+            "minimum": 1.0,
+            "title": "Claim Expires In Hours",
+            "default": 168
+          },
+          "calibration_status": {
+            "type": "string",
+            "enum": [
+              "uncalibrated",
+              "collocated",
+              "reference_calibrated"
+            ],
+            "title": "Calibration Status",
+            "default": "uncalibrated"
+          },
+          "pm25_slope": {
+            "type": "number",
+            "maximum": 5.0,
+            "minimum": 0.1,
+            "title": "Pm25 Slope",
+            "default": 1.0
+          },
+          "pm25_offset": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": -100.0,
+            "title": "Pm25 Offset",
+            "default": 0.0
+          },
+          "pm10_slope": {
+            "type": "number",
+            "maximum": 5.0,
+            "minimum": 0.1,
+            "title": "Pm10 Slope",
+            "default": 1.0
+          },
+          "pm10_offset": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": -100.0,
+            "title": "Pm10 Offset",
+            "default": 0.0
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_id",
+          "vehicle_id"
+        ],
+        "title": "DeviceProvisionIn"
+      },
+      "EmissionsEstimateIn": {
+        "properties": {
+          "vehicle_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Vehicle Counts"
+          },
+          "segment_distance_km": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.001,
+            "title": "Segment Distance Km",
+            "default": 0.5
+          }
+        },
+        "type": "object",
+        "title": "EmissionsEstimateIn"
+      },
       "ForecastOut": {
         "properties": {
           "id": {
@@ -3733,7 +7150,14 @@
             "title": "Horizon Minutes"
           },
           "predicted_queue_length_m": {
-            "type": "number",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Predicted Queue Length M"
           },
           "predicted_vehicle_count": {
@@ -3741,7 +7165,14 @@
             "title": "Predicted Vehicle Count"
           },
           "predicted_average_wait_seconds": {
-            "type": "number",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Predicted Average Wait Seconds"
           },
           "predicted_congestion_score": {
@@ -3882,6 +7313,139 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "IncidentReportCreate": {
+        "properties": {
+          "incident_type": {
+            "type": "string",
+            "enum": [
+              "traffic_congestion",
+              "accident",
+              "waterlogging",
+              "road_damage",
+              "signal_failure",
+              "other"
+            ],
+            "title": "Incident Type"
+          },
+          "location_name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 2,
+            "title": "Location Name"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 5,
+            "title": "Description"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 90.0,
+                "minimum": -90.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 180.0,
+                "minimum": -180.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "title": "Severity",
+            "default": "medium"
+          }
+        },
+        "type": "object",
+        "required": [
+          "incident_type",
+          "location_name",
+          "description"
+        ],
+        "title": "IncidentReportCreate"
+      },
+      "IncidentStatusUpdate": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "submitted",
+              "reviewing",
+              "verified",
+              "resolved",
+              "dismissed"
+            ],
+            "title": "Status"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "IncidentStatusUpdate"
+      },
+      "InterventionUpdateIn": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "acknowledged",
+              "resolved"
+            ],
+            "title": "Status"
+          },
+          "resolution_note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "InterventionUpdateIn"
       },
       "JunctionCreateIn": {
         "properties": {
@@ -4026,6 +7590,69 @@
         ],
         "title": "JunctionOut"
       },
+      "LoginInput": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "title": "LoginInput"
+      },
+      "OpsWorkflowIn": {
+        "properties": {
+          "junction_id": {
+            "type": "integer",
+            "title": "Junction Id"
+          },
+          "report": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Report",
+            "description": "Structured output from the traffic video or image analysis endpoint"
+          },
+          "scenario": {
+            "type": "string",
+            "pattern": "^(baseline|demand_surge|signal_priority)$",
+            "title": "Scenario",
+            "default": "baseline"
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 700,
+            "minLength": 3,
+            "title": "Prompt",
+            "default": "Review the footage, propose a safe signal plan and run a 60-minute forecast."
+          },
+          "cycle_seconds": {
+            "type": "integer",
+            "maximum": 180.0,
+            "minimum": 40.0,
+            "title": "Cycle Seconds",
+            "default": 90
+          },
+          "segment_distance_km": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.001,
+            "title": "Segment Distance Km",
+            "description": "Operator-specified camera corridor length used for the video emissions estimate",
+            "default": 0.5
+          }
+        },
+        "type": "object",
+        "required": [
+          "junction_id",
+          "report"
+        ],
+        "title": "OpsWorkflowIn"
+      },
       "RealtimeArrivalIn": {
         "properties": {
           "stop_external_id": {
@@ -4126,6 +7753,9 @@
             "anyOf": [
               {
                 "type": "integer"
+              },
+              {
+                "type": "string"
               },
               {
                 "type": "null"
@@ -4294,6 +7924,7 @@
             "type": "string",
             "enum": [
               "fastest",
+              "shortest",
               "cleanest",
               "balanced"
             ],
@@ -4325,6 +7956,23 @@
               }
             ],
             "title": "Departure At"
+          },
+          "journey_profile": {
+            "type": "string",
+            "enum": [
+              "general",
+              "school_bus",
+              "ambulance",
+              "pedestrian",
+              "delivery_fleet"
+            ],
+            "title": "Journey Profile",
+            "default": "general"
+          },
+          "save_trip": {
+            "type": "boolean",
+            "title": "Save Trip",
+            "default": false
           }
         },
         "type": "object",
@@ -4382,6 +8030,16 @@
             },
             "type": "array",
             "title": "Warnings"
+          },
+          "journey_profile": {
+            "type": "string",
+            "title": "Journey Profile",
+            "default": "general"
+          },
+          "decision_intelligence": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Decision Intelligence"
           }
         },
         "type": "object",
@@ -4394,6 +8052,149 @@
           "warnings"
         ],
         "title": "RoutePlanOut"
+      },
+      "ScenarioCompareIn": {
+        "properties": {
+          "junction_id": {
+            "type": "integer",
+            "title": "Junction Id"
+          },
+          "signal_plan_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signal Plan Id"
+          },
+          "phases": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phases"
+          },
+          "scenario": {
+            "type": "string",
+            "pattern": "^(baseline|demand_surge|signal_priority)$",
+            "title": "Scenario",
+            "default": "baseline"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 3,
+            "title": "Name",
+            "default": "HawaFlow baseline vs intervention"
+          }
+        },
+        "type": "object",
+        "required": [
+          "junction_id"
+        ],
+        "title": "ScenarioCompareIn"
+      },
+      "SensitiveAssetIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 180,
+            "minLength": 2,
+            "title": "Name"
+          },
+          "asset_type": {
+            "type": "string",
+            "enum": [
+              "school",
+              "hospital",
+              "eldercare",
+              "transit_hub",
+              "public_space"
+            ],
+            "title": "Asset Type"
+          },
+          "latitude": {
+            "type": "number",
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Latitude"
+          },
+          "longitude": {
+            "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Longitude"
+          },
+          "radius_m": {
+            "type": "integer",
+            "maximum": 3000.0,
+            "minimum": 50.0,
+            "title": "Radius M",
+            "default": 300
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "asset_type",
+          "latitude",
+          "longitude"
+        ],
+        "title": "SensitiveAssetIn"
+      },
+      "SignalOptimizeIn": {
+        "properties": {
+          "junction_id": {
+            "type": "integer",
+            "title": "Junction Id"
+          },
+          "cycle_seconds": {
+            "type": "integer",
+            "maximum": 180.0,
+            "minimum": 40.0,
+            "title": "Cycle Seconds",
+            "default": 90
+          },
+          "approach_demand": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approach Demand"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Notes",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "junction_id"
+        ],
+        "title": "SignalOptimizeIn"
       },
       "SignalPhaseIn": {
         "properties": {
@@ -4656,6 +8457,162 @@
         ],
         "title": "SimulationCreateIn"
       },
+      "TelemetryBatchIn": {
+        "properties": {
+          "firmware_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firmware Version"
+          },
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "readings": {
+            "items": {
+              "$ref": "#/components/schemas/TelemetryReadingIn"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Readings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "readings"
+        ],
+        "title": "TelemetryBatchIn"
+      },
+      "TelemetryReadingIn": {
+        "properties": {
+          "sequence_number": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Sequence Number"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Observed At"
+          },
+          "latitude": {
+            "type": "number",
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Latitude"
+          },
+          "longitude": {
+            "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Longitude"
+          },
+          "pm25": {
+            "type": "number",
+            "maximum": 2000.0,
+            "minimum": 0.0,
+            "title": "Pm25"
+          },
+          "pm10": {
+            "type": "number",
+            "maximum": 3000.0,
+            "minimum": 0.0,
+            "title": "Pm10"
+          },
+          "temperature_c": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 90.0,
+                "minimum": -40.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature C"
+          },
+          "humidity_percent": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Humidity Percent"
+          },
+          "speed_kmph": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 220.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speed Kmph"
+          },
+          "battery_voltage": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 60.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Battery Voltage"
+          },
+          "signal_rssi": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 0.0,
+                "minimum": -150.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signal Rssi"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sequence_number",
+          "observed_at",
+          "latitude",
+          "longitude",
+          "pm25",
+          "pm10"
+        ],
+        "title": "TelemetryReadingIn"
+      },
       "TicketCreateIn": {
         "properties": {
           "mode": {
@@ -4782,7 +8739,14 @@
             "title": "Quoted Amount"
           },
           "qr_token": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Qr Token"
           },
           "booking_response": {
@@ -4867,11 +8831,17 @@
             "default": 0
           },
           "queue_length_m": {
-            "type": "number",
-            "maximum": 100000.0,
-            "minimum": 0.0,
-            "title": "Queue Length M",
-            "default": 0
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Length M"
           },
           "average_speed_kmph": {
             "anyOf": [
@@ -4983,7 +8953,14 @@
             "title": "Vehicle Count"
           },
           "queue_length_m": {
-            "type": "number",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Queue Length M"
           },
           "average_speed_kmph": {
@@ -5420,6 +9397,11 @@
             ],
             "title": "Duration Seconds"
           },
+          "actual_metrics": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Actual Metrics"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -5446,6 +9428,131 @@
           "created_at"
         ],
         "title": "TripOut"
+      },
+      "TripSaveIn": {
+        "properties": {
+          "origin_label": {
+            "type": "string",
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Origin Label"
+          },
+          "destination_label": {
+            "type": "string",
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Destination Label"
+          },
+          "origin_latitude": {
+            "type": "number",
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Origin Latitude"
+          },
+          "origin_longitude": {
+            "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Origin Longitude"
+          },
+          "destination_latitude": {
+            "type": "number",
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Destination Latitude"
+          },
+          "destination_longitude": {
+            "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Destination Longitude"
+          },
+          "preference": {
+            "type": "string",
+            "enum": [
+              "fastest",
+              "shortest",
+              "cleanest",
+              "balanced"
+            ],
+            "title": "Preference",
+            "default": "balanced"
+          },
+          "route_label": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Route Label",
+            "default": "Saved route"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "driving",
+              "walking",
+              "transit",
+              "cycling"
+            ],
+            "title": "Mode",
+            "default": "driving"
+          },
+          "distance_meters": {
+            "type": "number",
+            "maximum": 5000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Distance Meters"
+          },
+          "duration_seconds": {
+            "type": "integer",
+            "maximum": 864000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Duration Seconds"
+          },
+          "estimated_co2_grams": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Co2 Grams"
+          },
+          "estimated_aqi": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 2000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Aqi"
+          },
+          "provider": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Provider",
+            "default": "unknown"
+          }
+        },
+        "type": "object",
+        "required": [
+          "origin_label",
+          "destination_label",
+          "origin_latitude",
+          "origin_longitude",
+          "destination_latitude",
+          "destination_longitude",
+          "distance_meters",
+          "duration_seconds"
+        ],
+        "title": "TripSaveIn",
+        "description": "The one route a person chose to keep."
       },
       "UserOut": {
         "properties": {

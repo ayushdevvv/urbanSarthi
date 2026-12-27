@@ -89,6 +89,6 @@ export default function SignalStage3D(props) {
       <div className="sp3-chip"><small>CLEARED</small><b>{stats.passed}</b></div>
     </div>
     {!ready && !failed && <div className="sp3-overlay"><span className="sp3-spinner" />Building the signal room</div>}
-    {failed && <div className="sp3-overlay">The 3D view could not start on this device. Turn on hardware acceleration in the browser and reload.</div>}
+    {failed && <div className="sp3-overlay">The 3D view could not start on this device. The timing bars above show the same plan.</div>}
   </div>;
 }

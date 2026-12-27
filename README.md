@@ -2,12 +2,15 @@
 
 The original UrbanSaarthi project is extended with bus-mounted ESP32 air-sensing nodes, password-protected Wi-Fi onboarding, device-claim authentication, offline telemetry synchronization, mobile pollution intelligence and route-level exposure comparison.
 
+**What is real and what is simulated.** Air quality comes from Open-Meteo (a model, shown on India's CPCB scale), roads and routes from OpenStreetMap/OSRM, and sensor readings from our own ESP32 nodes. Signal plans and the queue forecast run on a *sample* 4 x 4 road grid in Eclipse SUMO, not on a real junction. When a live source does not answer, the app says so and shows no number.
+
+- See [`CHANGES.md`](CHANGES.md) for the December 2026 update and [`UPDATE-AWS.md`](UPDATE-AWS.md) for how to deploy it.
+
 ## Project map
 
 - `backend/` — FastAPI, PostgreSQL/Alembic, device claim and telemetry APIs, exposure-aware routing, mobile fleet intelligence, Lightsail Docker deployment.
 - `frontend/` — React/Vite application for Authority operations and citizen route planning; Vercel deployment.
 - `hardware/` — ESP32 + PMS5003 + GNSS PlatformIO firmware, captive Wi-Fi portal and offline LittleFS queue.
-- `docs/WIFI_DEVICE_PROVISIONING.md` — how the public device-owner setup flow works.
 - `backend/docs/AWS_LIGHTSAIL_DEPLOYMENT.md` — complete AWS deployment procedure.
 
 ## The device onboarding flow
@@ -26,7 +29,7 @@ Use **AWS Lightsail Ubuntu instance + Docker Compose + Caddy + PostgreSQL** for 
 
 **Quick deployment sequence:** Create an Ubuntu 24.04 Lightsail instance (4 GB RAM recommended for this combined API; 2 GB is a constrained pilot minimum) → attach a static IP → point `api.yourdomain.com` DNS to it → open inbound TCP 80/443 and restrict TCP 22 to your IP → install Docker Engine and Compose → copy `backend/` to the instance → set `backend/.env` with PostgreSQL `DATABASE_URL`, `API_DOMAIN`, exact Vercel `CORS_ORIGINS` and a generated 32-byte `IOT_ADMIN_KEY` → run `docker compose --env-file .env -f deploy/aws-lightsail/docker-compose.yml up -d --build` from `backend/` → verify `/healthz` and `/readyz` → set Vercel `VITE_API_URL=https://api.yourdomain.com/api/v1` and redeploy → register the ESP32 node and give its owner the one-time claim code.
 
-Local setup and firmware requirements are described in [`docs/WIFI_DEVICE_PROVISIONING.md`](docs/WIFI_DEVICE_PROVISIONING.md). The source is not already deployed into your AWS account; the Lightsail resources, DNS, secrets and database must be configured there.
+Local setup and firmware requirements are described in `backend/README.md`. The source is not already deployed into your AWS account; the Lightsail resources, DNS, secrets and database must be configured there.
 
 ## Important engineering limitations
 

@@ -1,8 +1,5 @@
 /* Compact page scale, full-height sidebar and breathing room beside it. Imported last. */
 @media (min-width: 801px) {
-  .authority-app .content, .citizen-app .citizen-content, .lp { zoom: .85; }
-  /* Leaflet maps stay at 1:1 so clicks and markers line up */
-  :is(.content, .citizen-content) .leaflet-container { zoom: 1.17647; }
 
   .authority-app .content { padding: 20px 28px 40px !important; }
   .citizen-app .citizen-content { padding: 20px 28px 40px !important; }

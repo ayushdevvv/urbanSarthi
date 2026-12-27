@@ -30,7 +30,7 @@ body { min-height: 100vh; overflow-x: hidden; }
 .authority-app .sidebar .nav-area section { margin: 0 0 18px; }
 .authority-app .sidebar .nav-label {
   padding: 0 11px; margin: 0 0 7px; color: #ced4dd;
-  font-size: 10px; font-weight: 800; letter-spacing: 1.35px;
+  font-size: 12px; font-weight: 800; letter-spacing: 1.35px;
 }
 .authority-app .sidebar .nav-item {
   display: flex; align-items: center; min-height: 43px; gap: 11px;
@@ -60,7 +60,7 @@ body { min-height: 100vh; overflow-x: hidden; }
   border-bottom: 1px solid var(--border); backdrop-filter: blur(16px);
 }
 .authority-app .crumb { min-width: 0; }
-.authority-app .crumb small { color: var(--muted); font-size: 11px; }
+.authority-app .crumb small { color: var(--muted); font-size: 12px; }
 .authority-app .crumb h1 { overflow-wrap: anywhere; font-size: clamp(18px, 1.7vw, 25px); line-height: 1.2; }
 .authority-app .top-actions { min-width: 0; gap: 7px; }
 .authority-app .top-actions button, .authority-app .top-actions .utility {
@@ -106,7 +106,7 @@ body { min-height: 100vh; overflow-x: hidden; }
 .theme-root .notice { line-height: 1.5; }
 .theme-root .data-status-banner { position: relative; z-index: 2; margin: 0 0 16px; border-radius: 12px; padding: 12px 15px; box-shadow: 0 5px 18px rgba(24,58,50,.045); }
 .theme-root .data-status-banner b { font-size: 12px; }
-.theme-root .data-status-banner small { font-size: 11px; line-height: 1.5; }
+.theme-root .data-status-banner small { font-size: 12px; line-height: 1.5; }
 .theme-root .us-connection-card { max-width: 100%; padding: clamp(22px, 3vw, 36px); border: 1px solid var(--border); background: var(--surface); }
 .theme-root .us-connection-card h3 { font-size: 19px; margin: 13px 0 6px; }
 .theme-root .us-connection-card p { max-width: 650px; font-size: 13px; line-height: 1.7; color: var(--muted); }
@@ -169,7 +169,7 @@ body { min-height: 100vh; overflow-x: hidden; }
   .citizen-app .citizen-content { padding: 18px 13px 34px; }
 }
 @media (max-width: 520px) {
-  .authority-app .crumb small { font-size: 9px; }
+  .authority-app .crumb small { font-size: 12px; }
   .authority-app .crumb h1 { font-size: 16px; }
   .authority-app .top-actions .utility:nth-of-type(2) { display: none; }
   .authority-app .top-actions .icon-btn { min-width: 36px; width: 36px; min-height: 36px; }
@@ -178,7 +178,7 @@ body { min-height: 100vh; overflow-x: hidden; }
   .theme-root .panel { border-radius: 14px; }
   .citizen-app .citizen-brand-button .brand-wordmark small { display: none; }
   .citizen-app .citizen-actions .utility:nth-child(2) { display: none; }
-  .citizen-app .citizen-footer { font-size: 10px; }
+  .citizen-app .citizen-footer { font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
@@ -247,7 +247,7 @@ body { min-height: 100vh; overflow-x: hidden; }
   .authority-app .topbar { gap: 8px; }
   .authority-app .top-actions { gap: 5px; }
   .citizen-app .citizen-brand-button { max-width: calc(100% - 120px); }
-  .citizen-app .citizen-nav-item { padding-inline: 9px; font-size: 11px; }
+  .citizen-app .citizen-nav-item { padding-inline: 9px; font-size: 12px; }
   .citizen-app .citizen-content .intro-actions { width: 100%; }
   .citizen-app .citizen-content .intro-actions > * { flex: 1 1 auto; }
 }

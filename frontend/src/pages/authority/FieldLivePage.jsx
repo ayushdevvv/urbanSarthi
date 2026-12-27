@@ -1,27 +1,86 @@
-import {useEffect,useState} from 'react';
-import {Link,useParams} from 'react-router-dom';
-import {LoaderCircle,RadioTower,MapPin,Wind} from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { AlertTriangle, Pause, Play, RadioTower, Settings2 } from 'lucide-react';
+import PageIntro from '../../components/shared/PageIntro.jsx';
 import CityMap from '../../components/maps/CityMap.jsx';
-import {API_BASE_URL} from '../../services/api/client.js';
-import './field-live.css';
-const tabs=[['command','Overview'],['fleet','All Vehicles'],['air','Air & Sensors'],['tracking','Live Tracking'],['history','History'],['connect','Connect & API'],['advanced','Advanced Intelligence']];
-const air=[['pm25_ug_m3','PM2.5','µg/m³'],['pm10_ug_m3','PM10','µg/m³'],['pm1_ug_m3','PM1','µg/m³'],['pm4_ug_m3','PM4','µg/m³'],['co2_ppm','CO₂','ppm'],['temperature_c','Temperature','°C'],['humidity_pct','Humidity','% RH'],...['05','1','25','4','10'].map((n,i)=>[`nc${n}_cm3`,['NC0.5','NC1','NC2.5','NC4','NC10'][i],'#/cm³']),['particle_size_um','Typical particle size','µm']];
-const gps=[['latitude','Latitude','°'],['longitude','Longitude','°'],['speed_kmh','Speed','km/h'],['altitude_m','Altitude','m'],['course_deg','Course','°'],['satellites_used','Satellites',''],['hdop','HDOP',''],['gps_fix','GPS fix',''],['gps_status','GPS status','']];
-const diagnostics=[['sample_id','Sample ID',''],['uptime_s','Uptime','s'],['timestamp_utc','UTC timestamp',''],['timestamp_ist','IST timestamp',''],['time_source','Time source',''],['wifi_connected','Wi-Fi connected',''],['dht_status','DHT11 status',''],['co2_status','MH-Z19C status',''],['sps30_status','SPS30 status',''],['sps30_start_error','SPS30 start error',''],['sps30_read_error','SPS30 read error',''],['gps_bytes','GPS bytes',''],['gps_valid_checksums','Valid checksums',''],['gps_checksum_errors','Checksum errors',''],['gps_overflows','GPS overflows','']];
-const live=d=>Date.now()-Date.parse(d.received_at)<20000;
-const located=d=>{const r=d.reading||{};return r.gps_fix===true&&typeof r.latitude==='number'&&typeof r.longitude==='number'&&Math.abs(r.latitude)<=90&&Math.abs(r.longitude)<=180;};
-const value=v=>v==null?'Unavailable':typeof v==='boolean'?(v?'Yes':'No'):typeof v==='number'?Number(v.toFixed(6)).toLocaleString(undefined,{maximumFractionDigits:6}):String(v);
-function Metrics({reading={},fields}){return <div className="field-metrics">{fields.map(([k,l,u])=><article key={k}><span>{l}</span><strong>{value(reading[k])}</strong><small>{u}</small></article>)}</div>}
-export default function FieldLivePage(){
- const {section='command'}=useParams(); const [devices,setDevices]=useState([]),[history,setHistory]=useState([]),[error,setError]=useState(''),[loading,setLoading]=useState(true),[selected,setSelected]=useState('all'),[summary,setSummary]=useState(null);
- useEffect(()=>{let active=true,busy=false;async function refresh(){if(busy)return;busy=true;try{const r=await fetch(`${API_BASE_URL}/iot/${section==='history'?'history':'latest'}`,{cache:'no-store',signal:AbortSignal.timeout(7000)});if(!r.ok)throw Error();const data=await r.json();if(active){if(section==='history')setHistory(data.readings||[]);else setDevices(data.devices||[]);setError('');}if(section==='command'){const sr=await fetch(`${API_BASE_URL}/iot/overview?hours=24`,{signal:AbortSignal.timeout(7000)});if(sr.ok&&active)setSummary(await sr.json());}}catch{if(active)setError('Connection unavailable. Retrying automatically. Last received readings may be stale.');}finally{busy=false;if(active)setLoading(false);}}refresh();const t=setInterval(refresh,2000);return()=>{active=false;clearInterval(t)}},[section]);
- const recent=devices.filter(d=>Date.now()-Date.parse(d.received_at)<86400000);const visible=(section==='command'?recent:devices).filter(d=>selected==='all'||d.device_id===selected);const pins=visible.filter(located).map(d=>({id:d.device_id,lat:d.reading.latitude,lng:d.reading.longitude,title:d.device_id,kind:live(d)?'normal':'critical',description:`${live(d)?'Reporting':'Last known location'} · Speed ${value(d.reading.speed_kmh)} km/h · PM2.5 ${value(d.reading.pm25_ug_m3)} µg/m³`}));
- const map=<section><h2>India fleet map</h2><p>{pins.length} devices with shared GPS coordinates · {visible.length-pins.length} without a shared fix. Stale devices show their last known position.</p><CityMap city="India" markers={pins} zoom={5} className="field-map"/></section>;
- return <main className="field-live"><header><small>URBANSAARTHI / IoT NETWORK</small><h1>{tabs.find(t=>t[0]===section)?.[1]||'Overview'}</h1><p>Real hardware readings · automatic refresh every 2 seconds</p></header><nav>{tabs.map(([id,label])=><Link key={id} className={id===section?'selected':''} to={id==='advanced'?'/authority/iot-advanced':`/authority/iot/${id}`}>{label}</Link>)}</nav>{error&&<p role="alert">{error}</p>}{loading&&<p role="status"><LoaderCircle className="field-spin" size={18}/> Connecting to live feed…</p>}
- {['fleet','air','tracking'].includes(section)&&<label>Device <select value={selected} onChange={e=>setSelected(e.target.value)}><option value="all">All devices</option>{devices.map(d=><option key={d.device_id}>{d.device_id}</option>)}</select></label>}
- {section==='connect'?<section><h2>Connect existing ESP32</h2><p>Keep saved Wi-Fi. Set the cloud URL, ingestion key and trusted CA in the firmware, then upload without erasing flash.</p><label>POST endpoint</label><input readOnly value={`${API_BASE_URL}/iot/telemetry`} onFocus={e=>e.target.select()}/><p>Headers: X-Device-ID, X-Ingestion-Key, Content-Type: application/json</p><a href={`${API_BASE_URL}/iot/latest`} target="_blank" rel="noreferrer">Live API JSON</a> · <a href={`${API_BASE_URL.replace(/\/api\/v1$/,'')}/docs`} target="_blank" rel="noreferrer">API documentation</a></section>:section==='history'?<section><h2>Latest 100 received samples</h2>{!history.length&&<p>No readings received.</p>}<div className="field-table"><table><thead><tr>{['Device','Received','PM2.5','PM10','Speed','GPS'].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{history.map((d,i)=><tr key={i}><td>{d.device_id}</td><td>{new Date(d.received_at).toLocaleString()}</td>{['pm25_ug_m3','pm10_ug_m3','speed_kmh','gps_fix'].map(k=><td key={k}>{value(d.reading?.[k])}</td>)}</tr>)}</tbody></table></div>{history.map((d,i)=><details key={i}><summary>{d.device_id} · {new Date(d.received_at).toLocaleString()}</summary><Metrics reading={d.reading} fields={[...air,...gps,...diagnostics]}/></details>)}</section>:<>
- {section==='command'&&<><section><div className="field-metrics">{[[RadioTower,summary?.devices??recent.length,'Devices in last 24h'],[Wind,summary?.samples??'—','Samples in last 24h'],[MapPin,recent.filter(located).length,'GPS locations']].map(([Icon,n,l])=><article key={l}><Icon size={20}/><strong>{n}</strong><span>{l}</span></article>)}</div></section>{map}<section><h2>Device overview</h2>{recent.map(d=><div className="field-device-row" key={d.device_id}><b>{d.device_id}</b><span>{live(d)?'Reporting':'Stale / offline'}</span><span>PM2.5 {value(d.reading?.pm25_ug_m3)}</span><Link to="/authority/iot/fleet">Inspect fleet</Link></div>)}</section></>}
- {section==='tracking'&&map}
- {!loading&&!devices.length&&<section><h2>Waiting for hardware</h2><p>No simulated readings are shown.</p></section>}
- {section!=='command'&&visible.map(d=><section key={d.device_id}><h2>{d.device_id}</h2><p>{live(d)?'Reporting':'Stale / offline'} · Last received {new Date(d.received_at).toLocaleString()}</p>{section==='air'?<Metrics reading={d.reading} fields={air}/>:section==='tracking'?<><Metrics reading={d.reading} fields={gps}/>{!located(d)&&<p>GPS coordinates unavailable or not shared by the server.</p>}</>:<><Metrics reading={d.reading} fields={[...air,...gps]}/><details><summary>Hardware diagnostics</summary><Metrics reading={d.reading} fields={diagnostics}/></details></>}</section>)} </>}
- </main>}
+import InlineLoadingIndicator from '../../components/shared/InlineLoadingIndicator.jsx';
+import { api, API_BASE_URL } from '../../services/api/client.js';
+import { aqiBand, subIndex } from '../../services/cpcb.js';
+import { formatAgo, formatDateTime, formatNumber, formatTime } from '../../utils/format.js';
+
+const MAIN = [['pm25_ug_m3', 'PM2.5', 'µg/m³', 0], ['pm10_ug_m3', 'PM10', 'µg/m³', 0], ['co2_ppm', 'CO₂', 'ppm', 0], ['temperature_c', 'Temperature', '°C', 1], ['humidity_pct', 'Humidity', '%', 0], ['speed_kmh', 'Speed', 'km/h', 0]];
+const MORE = [['pm1_ug_m3', 'PM1'], ['pm4_ug_m3', 'PM4'], ['particle_size_um', 'Typical particle size (µm)'], ['satellites_used', 'GPS satellites'], ['gps_status', 'GPS status'], ['sps30_status', 'SPS30 status'], ['dht_status', 'DHT11 status'], ['co2_status', 'MH-Z19C status'], ['wifi_connected', 'Wi-Fi'], ['uptime_s', 'Uptime (s)'], ['sample_id', 'Sample number']];
+const QUIET = { timeoutMs: 9000, fallbackGraceMs: 0 };
+const located = (item) => typeof item?.reading?.latitude === 'number' && typeof item?.reading?.longitude === 'number';
+const plain = (value) => (value == null || value === '' ? 'Not sent' : typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value));
+const pmKind = (pm) => (pm == null ? 'none' : pm > 90 ? 'critical' : pm > 60 ? 'busy' : 'normal');
+
+function Readings({ item }) {
+  const flags = item.out_of_range || [];
+  return <div className="us-kpis">{MAIN.filter(([key]) => item.reading[key] != null).map(([key, label, unit, digits]) => {
+    if (flags.includes(key)) return <div key={key} className="panel"><small>{label}</small><b>Sensor fault</b><span>Sent {formatNumber(item.reading[key])}, beyond what this sensor can measure</span></div>;
+    const band = key === 'pm25_ug_m3' ? aqiBand(subIndex('PM2.5', item.reading[key])) : null;
+    return <div key={key} className="panel" style={band ? { borderLeft: `5px solid ${band.color}` } : undefined}><small>{label}</small><b>{formatNumber(item.reading[key], digits)}</b><span>{unit}{band ? ` · ${band.name}` : ''}</span></div>;
+  })}</div>;
+}
+
+export default function FieldLivePage() {
+  const { section } = useParams();
+  const [devices, setDevices] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [history, setHistory] = useState([]);
+  const [replay, setReplay] = useState(null);
+  const [step, setStep] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  useEffect(() => {
+    let alive = true, timer;
+    const load = async () => {
+      let wait = 5000;
+      if (!document.hidden) {
+        try { const data = await api.get('/iot/latest', QUIET); if (!alive) return; const list = data.devices || []; setDevices(list); setFailed(false); if (!list.some((item) => item.online)) wait = 20000; }
+        catch { if (!alive) return; setFailed(true); setDevices((old) => old || []); wait = 20000; }
+      }
+      timer = window.setTimeout(load, wait);
+    };
+    load();
+    api.get('/iot/history', QUIET).then((data) => { if (alive) setHistory(data.readings || []); }).catch(() => {});
+    api.get('/iot/replay', { timeoutMs: 15000, fallbackGraceMs: 0 }).then((data) => { if (alive && data.available) setReplay(data); }).catch(() => {});
+    return () => { alive = false; window.clearTimeout(timer); };
+  }, []);
+  const last = replay ? replay.readings.length - 1 : 0;
+  useEffect(() => {
+    if (!playing) return undefined;
+    const timer = window.setInterval(() => setStep((old) => Math.min(last, old + 1)), 350);
+    return () => window.clearInterval(timer);
+  }, [playing, last]);
+  useEffect(() => { if (playing && step >= last) setPlaying(false); }, [step, last, playing]);
+
+  // Boards named TEST-… are for the bench, not the street.
+  const real = (devices || []).filter((item) => !/^test/i.test(item.device_id));
+  const online = real.filter((item) => item.online), latest = online[0] || real[0] || null;
+  const position = latest && (located(latest) ? { latitude: latest.reading.latitude, longitude: latest.reading.longitude, at: latest.received_at } : latest.last_position);
+  const now = replay?.readings[step];
+  const trail = useMemo(() => (replay?.readings || []).slice(0, step + 1).filter(located).map((item) => ({ lat: item.reading.latitude, lng: item.reading.longitude })), [replay, step]);
+  const trailMarkers = (replay?.readings || []).slice(0, step + 1).filter((item, index) => located(item) && (index % 6 === 0 || index === step)).map((item, index) => ({ id: `r${index}`, lat: item.reading.latitude, lng: item.reading.longitude, kind: pmKind(item.reading.pm25_ug_m3), title: `PM2.5 ${formatNumber(item.reading.pm25_ug_m3)} µg/m³`, description: formatTime(item.received_at) }));
+
+  return <div className="us-page">
+    <PageIntro title="Sensor Network" description="Readings from our own ESP32 node: SPS30 dust sensor, CO₂, temperature and GPS." action={<Link className="utility" to="/authority/iot-advanced"><Settings2 size={15}/>Device setup</Link>}/>
+    {!devices ? <section className="panel us-pad"><InlineLoadingIndicator label="Checking the sensors…"/></section> : <>
+      <div className={`us-device-status ${online.length ? 'is-on' : ''}`} role="status"><RadioTower size={19}/><span>{failed ? <><b>Our server isn’t answering.</b> We’ll keep trying.</> : online.length ? <><b>{online.map((item) => item.device_id).join(', ')} is sending live readings.</b> Last one {formatAgo(online[0].received_at)}.</> : latest ? <><b>The sensor is switched off right now.</b> Its last reading was {formatDateTime(latest.received_at)}.{replay ? ' You can replay a real recording below.' : ''}</> : <><b>No sensor has sent data yet.</b> Readings appear here as soon as one does.</>}</span></div>
+      {latest && <section><h3 className="us-section-title">{online.length ? 'Live readings' : `Last readings, ${formatDateTime(latest.received_at)}`}</h3>
+        {latest.out_of_range?.length > 0 && <div className="notice"><AlertTriangle size={16}/>Some values are outside what the sensor can physically measure, so we show them as faults and leave them out of maps.</div>}
+        <Readings item={latest}/>
+        <div className="panel us-map-panel us-gap"><CityMap zoom={15} markers={position ? [{ id: 'device', lat: position.latitude, lng: position.longitude, title: latest.device_id, description: `Position from ${formatDateTime(position.at)}`, kind: 'here' }] : []}/><p className="us-pad us-muted">{position ? `Position from ${formatDateTime(position.at)}.` : 'No GPS position has been shared yet. GPS needs open sky, so it rarely works indoors.'}</p></div>
+      </section>}
+      {replay && now && <section className="panel" id="replay">
+        <div className="panel-head"><div><h3>Replay a real recording</h3><p className="us-muted">{replay.total_readings} readings from {replay.device_id}, {formatDateTime(replay.started_at)} to {formatTime(replay.ended_at)}. This is not live.</p></div><button className="primary" type="button" onClick={() => { if (step >= last) setStep(0); setPlaying(!playing); }}>{playing ? <Pause size={16}/> : <Play size={16}/>}{playing ? 'Pause' : 'Play'}</button></div>
+        <input className="us-slider" type="range" min="0" max={last} value={step} onChange={(event) => { setStep(Number(event.target.value)); setPlaying(false); }} aria-label="Reading" aria-valuetext={formatTime(now.received_at)}/>
+        <div className="us-pad"><p><b>{formatTime(now.received_at)}</b></p><Readings item={now}/></div>
+        {replay.has_gps && <div className="us-map-panel"><CityMap markers={trailMarkers} route={trail} zoom={15}/><div className="us-map-legend"><span><i className="us-dot us-dot-normal"/>PM2.5 up to 60</span><span><i className="us-dot us-dot-busy"/>61 to 90</span><span><i className="us-dot us-dot-critical"/>Above 90</span></div></div>}
+      </section>}
+      {history.length > 0 && <details className="panel us-fold" open={section === 'history'}><summary>Last {history.length} readings</summary><div className="us-scroll"><table className="us-table"><thead><tr><th>Time</th><th>PM2.5</th><th>PM10</th><th>Speed</th><th>GPS</th></tr></thead><tbody>{history.map((item, index) => <tr key={index}><td>{formatDateTime(item.received_at)}</td>{['pm25_ug_m3', 'pm10_ug_m3'].map((key) => <td key={key}>{item.out_of_range?.includes(key) ? 'Fault' : formatNumber(item.reading[key])}</td>)}<td>{formatNumber(item.reading.speed_kmh)}</td><td>{item.reading.gps_fix ? 'Yes' : 'No'}</td></tr>)}</tbody></table></div></details>}
+      {latest && <details className="panel us-fold"><summary>Technical details of {latest.device_id}</summary><table className="us-table"><tbody>{MORE.map(([key, label]) => <tr key={key}><td>{label}</td><td>{plain(latest.reading[key])}</td></tr>)}</tbody></table></details>}
+      <details className="panel us-fold" open={section === 'connect'}><summary>Connect a sensor</summary><div className="us-pad"><p>The node sends one JSON reading at a time to:</p><p><code>{API_BASE_URL.startsWith('http') ? API_BASE_URL : `${window.location.origin}${API_BASE_URL}`}/iot/telemetry</code></p><p>with the headers <code>X-Device-ID</code> and <code>X-Ingestion-Key</code>. The key is in the server’s settings, never in this page. The firmware is in the <code>hardware</code> folder of the project.</p></div></details>
+    </>}
+  </div>;
+}

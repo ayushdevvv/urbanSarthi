@@ -1,139 +1,79 @@
-from __future__ import annotations
-
+"""The assistants must use real lookups or say that something is unavailable. They never invent."""
 import pytest
-from fastapi.testclient import TestClient
-from app.main import app
-from app.services import agent_engine
 
-client = TestClient(app)
-
-
-def test_agent_status_endpoint():
-    response = client.get("/api/v1/agent/status")
-    assert response.status_code == 200
-    data = response.json()
-    assert "agent_name" in data
-    assert "tools_available" in data
-    assert len(data["tools_available"]) == 4
+from app.api import mobility, traffic
+from app.services import agent_engine, routing
+from app.services.agents import citizen_agent
 
 
-def test_agent_tools_endpoint():
-    response = client.get("/api/v1/agent/tools")
-    assert response.status_code == 200
-    data = response.json()
-    assert "tools" in data
-    tool_names = [t["name"] for t in data["tools"]]
-    assert "get_traffic_snapshot" in tool_names
-    assert "get_aqi_snapshot" in tool_names
-    assert "analyze_routes" in tool_names
-    assert "recommend_signal_strategy" in tool_names
+@pytest.fixture(autouse=True)
+def offline(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise agent_engine.httpx.ConnectError("offline")
+    monkeypatch.setattr(agent_engine.httpx, "get", refuse)
+    monkeypatch.setattr(mobility, "_photon", refuse)
+    monkeypatch.setattr(mobility, "_nominatim", refuse)
+    monkeypatch.setattr(traffic, "_osm_road_candidates", lambda *a: [])
+    monkeypatch.setattr(routing, "_network_routes", lambda *a, **k: [])
 
 
-def test_keyword_router_does_not_false_trigger():
-    """
-    Issue #3 test:
-    - 'Connaught Place traffic' must NOT trigger AQI because of 'co' in Connaught!
-    - 'How is the weather today' must NOT trigger analyze_routes because of 'to' in today!
-    """
-    tools_cp = agent_engine._select_tools("Connaught Place traffic", "citizen")
-    assert tools_cp == ["get_traffic_snapshot"], f"Expected only traffic snapshot, got {tools_cp}"
-
-    tools_weather = agent_engine._select_tools("How is the weather today", "citizen")
-    assert "analyze_routes" not in tools_weather, f"Weather query must not trigger routes, got {tools_weather}"
+def ask(client, query, **extra):
+    response = client.post("/api/v1/agent/citizen/chat", json={"query": query, **extra})
+    assert response.status_code == 200, response.text
+    return response.json()
 
 
-def test_destination_missing_explicit_handling():
-    """
-    Issue #4 test:
-    When destination coordinates are missing and query asks for a route without destination,
-    agent must NOT silently skip! It must report status='needs_destination' and prompt the user.
-    """
-    response = client.post(
-        "/api/v1/agent/analyze",
-        json={"query": "What is the best route?", "latitude": 28.6139, "longitude": 77.2090},
-    )
-    assert response.status_code == 200
-    data = response.json()
-    route_steps = [s for s in data["agent_steps"] if s["tool"] == "analyze_routes"]
-    assert len(route_steps) == 1, "analyze_routes must not be silently skipped"
-    assert route_steps[0]["status"] == "needs_destination"
-    assert "Destination" in route_steps[0]["result_summary"]
-    # Check recommendation card
-    route_recs = [r for r in data["recommendations"] if r["type"] == "route"]
-    assert len(route_recs) >= 1
-    assert "Destination" in route_recs[0]["title"]
+def test_no_numbers_are_invented_when_services_are_down(client):
+    answer = ask(client, "How is the air and traffic?", latitude=26.85, longitude=80.95)
+    assert "can't" in answer["response"]
+    assert not any(ch.isdigit() for ch in answer["response"])
+    assert answer["data_mode"] == "unavailable"
 
 
-def test_route_landmarks_resolution():
-    """
-    Issue #4 landmark auto-resolution:
-    'Best route from CP to ITO' resolves coordinates and executes route analysis.
-    """
-    response = client.post(
-        "/api/v1/agent/analyze",
-        json={"query": "Best route from CP to ITO"},
-    )
-    assert response.status_code == 200
-    data = response.json()
-    route_steps = [s for s in data["agent_steps"] if s["tool"] == "analyze_routes"]
-    assert len(route_steps) == 1
-    assert route_steps[0]["status"] == "success"
-    routes = route_steps[0]["result"]["routes"]
-    assert len(routes) >= 2, "Must return multiple route alternatives"
+def test_route_uses_the_routing_service_only(client, monkeypatch):
+    route = {"distance_meters": 5200.0, "duration_seconds": 900, "estimated_co2_grams": 776.0, "geometry": {"type": "LineString", "coordinates": [[80.92, 26.83], [80.94, 26.85]]}, "provider": "test router"}
+    monkeypatch.setattr(routing, "_network_routes", lambda *a, **k: [route])
+    answer = ask(client, "from Charbagh to Hazratganj")
+    assert "5.2 km" in answer["response"] and "15 min" in answer["response"]
+    assert len(answer["routes"]) == 1, "one real route must stay one route"
 
 
-def test_score_label_consistency():
-    """
-    Issue #5 test:
-    Score 68 must consistently be labeled 'High' and 'High Congestion Detected' everywhere.
-    """
-    label_68 = agent_engine._congestion_label(68)
-    assert label_68 == "High"
-
-    rec_68 = agent_engine._congestion_recommendation(68)
-    assert "High Congestion Detected" in rec_68["title"]
-    assert rec_68["priority"] == "high"
+def test_route_service_down_is_said_plainly(client):
+    answer = ask(client, "Best route from CP to ITO")
+    assert "isn't answering" in answer["response"]
+    assert not answer.get("routes")
 
 
-def test_multi_city_traffic_roads():
-    """
-    Issue #6 test:
-    Bengaluru coordinates must return Bengaluru corridors (e.g. Silk Board, Hosur Road),
-    never Delhi roads like Connaught Place!
-    """
-    response = client.post(
-        "/api/v1/agent/analyze",
-        json={"query": "Traffic around Silk Board", "latitude": 12.9175, "longitude": 77.6238},
-    )
-    assert response.status_code == 200
-    data = response.json()
-    assert data["city"] == "Bengaluru"
-    traffic_step = next(s for s in data["agent_steps"] if s["tool"] == "get_traffic_snapshot")
-    roads = [r["road"] for r in traffic_step["result"]["roads"]]
-    assert any("Silk Board" in r or "Hosur" in r or "Outer Ring" in r for r in roads)
-    assert not any("Connaught Place" in r for r in roads)
+def test_route_without_places_asks_for_them(client):
+    answer = ask(client, "What is the best route?")
+    assert answer["needs_destination"] is True
+    assert "Where would you like to go" in answer["response"]
 
 
-def test_provenance_honesty_when_aqi_mock():
-    """
-    Issue #7 test:
-    When AQI data is mock, the label must NEVER contain 'Open-Meteo'.
-    """
-    orig_aqi_fn = agent_engine.get_aqi_snapshot
-    agent_engine.get_aqi_snapshot = lambda lat, lon: {
-        "tool": "get_aqi_snapshot",
-        "data_mode": "mock",
-        "data_mode_label": "🔵 Simulated Reference Data",
-        "current": {"us_aqi": 88, "category": "Moderate", "pm25_ug_m3": 25.0},
-    }
-    try:
-        response = client.post(
-            "/api/v1/agent/analyze",
-            json={"query": "Traffic and air quality near my location", "latitude": 28.6139, "longitude": 77.2090},
-        )
-        assert response.status_code == 200
-        data = response.json()
-        assert "Open-Meteo" not in data["data_mode_label"], "Open-Meteo must not be in overall label when AQI is mock!"
-        assert "Simulated" in data["data_mode_label"]
-    finally:
-        agent_engine.get_aqi_snapshot = orig_aqi_fn
+def test_unknown_place_is_named(client):
+    answer = ask(client, "from Charbagh to Zzyzx Bazaar")
+    assert "Zzyzx Bazaar" in answer["response"]
+
+
+def test_asking_about_an_accident_does_not_file_a_report(client):
+    answer = ask(client, "Is there an accident report near ITO?", latitude=28.6, longitude=77.2)
+    assert "submit_incident_report" not in answer["tools_called"]
+    assert client.get("/api/v1/agent/authority/incidents").json() == []
+
+
+def test_report_needs_a_place_and_accidents_mention_112(client):
+    assert "Where is" in ask(client, "report a pothole")["response"]
+    answer = ask(client, "report an accident near Charbagh")
+    assert "112" in answer["response"] and "INC-" in answer["response"]
+    assert len(client.get("/api/v1/agent/authority/incidents").json()) == 1
+
+
+def test_place_in_question_wins_over_device_location():
+    place, _ = citizen_agent._place_in("how is the air in Lucknow right now?", (28.6, 77.2))
+    assert place[2] == "Lucknow"
+
+
+def test_operator_gets_measured_plan_results(client):
+    body = client.post("/api/v1/agent/authority/chat", json={"query": "What does the off peak plan do?"}).json()
+    assert body["simulation"]["wait_change_percent"] > 0, "this plan is worse and the answer must say so"
+    assert "SUMO" in body["response"]

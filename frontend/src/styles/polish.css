@@ -36,22 +36,22 @@
 .citizen-app .planner-map-panel .panel-head h3 { font-size: 17px; letter-spacing: -.03em; }
 .citizen-app .planner-map-panel .leaflet-map { height: 450px; }
 .citizen-app .route-map-legend { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:12px 18px 3px; }
-.citizen-app .route-map-legend>span { display:inline-flex; align-items:center; gap:7px; color:var(--text); font-size:11px; font-weight:700; }
+.citizen-app .route-map-legend>span { display:inline-flex; align-items:center; gap:7px; color:var(--text); font-size:12px; font-weight:700; }
 .citizen-app .route-map-legend i { width:20px; height:5px; border-radius:99px; display:inline-block; }
-.citizen-app .route-map-legend small { color:var(--muted); font-size:9px; font-weight:600; }
+.citizen-app .route-map-legend small { color:var(--muted); font-size:12px; font-weight:600; }
 .citizen-app .route-map-legend>span.active { color:#2a6f5a; }
 .citizen-app .route-result-list { gap:11px; }
 .citizen-app .route-result { border-radius:16px; padding:16px 18px; gap:14px; }
 .citizen-app .route-result-title { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
 .citizen-app .route-result-title>b { font-size:15px; letter-spacing:-.02em; }
-.citizen-app .route-result-main>small { font-size:10px; }
+.citizen-app .route-result-main>small { font-size:12px; }
 .citizen-app .route-tags { margin-top:8px; gap:14px; }
-.citizen-app .route-tags span { font-size:10px; }
+.citizen-app .route-tags span { font-size:12px; }
 .citizen-app .route-result-icon { height:42px; width:42px; border-radius:13px; }
-.citizen-app .route-selected-tag { border-radius:999px; padding:4px 8px; background:#e6e8eb; color:#4d753b; font-size:9px; font-weight:800; }
+.citizen-app .route-selected-tag { border-radius:999px; padding:4px 8px; background:#e6e8eb; color:#4d753b; font-size:12px; font-weight:800; }
 .dark-theme .citizen-app .route-selected-tag { background:#2b4329; color:#c1c7cf; }
 .citizen-app .route-result-actions { display:flex; align-items:center; justify-content:flex-end; gap:9px; flex-wrap:wrap; }
-.citizen-app .route-google-link { display:inline-flex; align-items:center; gap:5px; color:var(--muted); text-decoration:none; font-size:10px; font-weight:700; padding:8px 10px; border:1px solid var(--border); border-radius:10px; }
+.citizen-app .route-google-link { display:inline-flex; align-items:center; gap:5px; color:var(--muted); text-decoration:none; font-size:12px; font-weight:700; padding:8px 10px; border:1px solid var(--border); border-radius:10px; }
 .citizen-app .route-google-link:hover { color:#246247; border-color:#2a6f5a; background:rgba(42,111,90,.08); }
 .citizen-app .route-result-selected { border-color:#2a6f5a!important; }
 .citizen-app .route-map-actions { padding:13px 18px 17px; }
@@ -84,7 +84,7 @@
 .data-status-banner>svg{flex:none;color:#2a6f5a}
 .data-status-banner>span{display:grid;gap:3px;min-width:0;flex:1}
 .data-status-banner b{font-size:13px;font-weight:800}
-.data-status-banner small{font-size:11px;line-height:1.5;color:#60765a}
+.data-status-banner small{font-size:12px;line-height:1.5;color:#60765a}
 .data-status-banner button{display:grid;place-items:center;width:30px;height:30px;flex:none;border:0;border-radius:8px;background:#e1e4e8;color:#2a6f5a;cursor:pointer}
 .dark .data-status-banner{background:linear-gradient(110deg,#203523,#18291d);border-color:#3d5a3c;color:#e5e7ea}
 .dark .data-status-banner small{color:#d7dce3}
@@ -92,7 +92,7 @@
 .authority-app .content{padding:26px 30px 38px}
 .authority-app .crumb h1{font-size:24px;letter-spacing:-.7px;font-weight:760}
 .authority-app .nav-item{font-size:14px;min-height:43px;padding:11px 13px}
-.authority-app .nav-label{font-size:10px;letter-spacing:1.15px}
+.authority-app .nav-label{font-size:12px;letter-spacing:1.15px}
 .citizen-app .citizen-content{padding-top:25px;padding-bottom:35px}
 .citizen-app .citizen-nav-item{font-size:13px;font-weight:700}
 .authority-app .intro h2,.citizen-app .intro h2{font-size:clamp(25px,2.3vw,32px)!important;line-height:1.14;letter-spacing:-1.05px}
@@ -103,7 +103,7 @@
 .authority-app .monitor-panel-heading p,.authority-app .panel-head p,.citizen-app .panel-head p{font-size:13px;line-height:1.55}
 .authority-app .monitor-kpi>strong,.citizen-app .stat-card strong{font-size:clamp(23px,2vw,30px)}
 .authority-app .monitor-kpi>span,.authority-app .monitor-kpi>small{font-size:12px}
-.authority-app .monitor-page :is(.monitor-kicker,.monitor-overline){font-size:10px;letter-spacing:1.15px}
+.authority-app .monitor-page :is(.monitor-kicker,.monitor-overline){font-size:12px;letter-spacing:1.15px}
 .citizen-app .page-intro p,.citizen-app .intro p{max-width:780px}
 .citizen-app .route-carbon-insight{
   display:flex;align-items:center;justify-content:space-between;gap:22px;margin:0 0 15px;padding:17px 19px;
@@ -111,12 +111,12 @@
   box-shadow:0 10px 28px rgba(31,67,43,.055)
 }
 .citizen-app .route-carbon-insight-copy{min-width:0}
-.citizen-app .route-carbon-insight-copy>span{font-size:10px;font-weight:900;letter-spacing:1.2px;color:#2a6f5a}
+.citizen-app .route-carbon-insight-copy>span{font-size:12px;font-weight:900;letter-spacing:1.2px;color:#2a6f5a}
 .citizen-app .route-carbon-insight h4{margin:6px 0 4px;font-size:19px;letter-spacing:-.5px;color:#243a2a}
 .citizen-app .route-carbon-insight p{margin:0;color:#687c61;font-size:12px;line-height:1.5}
 .citizen-app .route-carbon-insight-metric{display:grid;gap:4px;text-align:right;flex:none}
 .citizen-app .route-carbon-insight-metric strong{font-size:24px;letter-spacing:-.8px;color:#4b7137}
-.citizen-app .route-carbon-insight-metric small{font-size:10px;color:#71836a}
+.citizen-app .route-carbon-insight-metric small{font-size:12px;color:#71836a}
 .dark .citizen-app .route-carbon-insight{background:linear-gradient(115deg,#1c3020,#18271b);border-color:#38553a}
 .dark .citizen-app .route-carbon-insight h4{color:#e5e7ea}
 .dark .citizen-app .route-carbon-insight p,.dark .citizen-app .route-carbon-insight-metric small{color:#ced4dd}
@@ -131,8 +131,8 @@
 .authority-app .traffic-scenario-page .traffic-scenario-hero h2{font-size:clamp(27px,2.5vw,36px)}
 .authority-app .traffic-scenario-page .traffic-scenario-kpis strong{font-size:clamp(25px,2.4vw,34px)}
 .authority-app .traffic-scenario-page .traffic-road-row{font-size:13px}
-.authority-app .traffic-scenario-page .traffic-road-header{font-size:10px}
-.carbon-calculation-source{padding:9px 15px;background:var(--m-soft);border-bottom:1px solid var(--m-line);color:var(--m-muted);font-size:11px;font-weight:700}
+.authority-app .traffic-scenario-page .traffic-road-header{font-size:12px}
+.carbon-calculation-source{padding:9px 15px;background:var(--m-soft);border-bottom:1px solid var(--m-line);color:var(--m-muted);font-size:12px;font-weight:700}
 @media(max-width:900px){
   .authority-app .content{padding:21px 20px 32px}
   .citizen-app .route-carbon-insight{align-items:flex-start}
@@ -141,7 +141,7 @@
   .authority-app .content{padding:16px 13px 28px}
   .citizen-app .citizen-content{padding-top:17px}
   .data-status-banner{align-items:flex-start;padding:11px 12px}
-  .data-status-banner small{font-size:10px}
+  .data-status-banner small{font-size:12px}
   .citizen-app .route-carbon-insight{flex-direction:column;gap:10px;padding:14px}
   .citizen-app .route-carbon-insight-metric{text-align:left}
   .citizen-app .route-carbon-insight-metric strong{font-size:20px}

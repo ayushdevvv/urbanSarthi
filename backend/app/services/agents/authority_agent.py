@@ -1,305 +1,108 @@
-"""
-Authority AI Agent
-------------------
-Dedicated AI Assistant and Dashboard Engine for City Traffic Operators and Administrators.
-Provides traffic intelligence with YOLO vehicle counting, SUMO intervention simulation,
-AQI monitoring, and incident triage with status updates.
-"""
+"""Operator assistant: citizen reports, measured signal-plan results, traffic and air."""
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
 from typing import Any
+
 from sqlalchemy.orm import Session
 
 from app.models import CityAlert
-from app.services.agent_engine import (
-    get_aqi_snapshot,
-    get_traffic_snapshot,
-    recommend_signal_strategy,
-    _resolve_city,
-)
-from app.services.traffic_detection import status as yolo_status
-from app.services.traffic_simulation import get_simulation_scenario, get_simulation_snapshot
-from app.services.agents.base import (
-    AgentExecutionResult,
-    call_llm_synthesis,
-    get_llm_provider,
+from app.services.agent_engine import _resolve_city, get_aqi_snapshot, get_traffic_snapshot, recommend_signal_strategy
+from app.services.signal_comparison import comparison_summaries
+from app.services.agents.base import AgentExecutionResult, call_llm_synthesis, get_llm_provider
+
+HELP = (
+    "Ask me about:\n\n• **Reports** – “which citizen reports need attention?”\n• **Signal plans** – “which plan works best?” or “what does the evening plan do?”\n"
+    "• **Forecast** – “how good is the queue forecast?”\n• **Traffic or air** – “traffic now”, “air quality now”"
 )
 
 
-def run_authority_agent(
-    query: str,
-    db: Session | None = None,
-    latitude: float = 28.6139,
-    longitude: float = 77.2090,
-    action_type: str | None = None,
-    action_payload: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    """Execute the Authority AI Agent pipeline."""
+def _words(text: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def _plan_named_in(question: str) -> dict | None:
+    """The plan a question names: the full name first ("off-peak" and "off peak" are the same), then its first word."""
+    asked, plans = f" {_words(question)} ", comparison_summaries()
+    whole = next((plan for plan in plans if f" {_words(plan['name'])} " in asked), None)
+    return whole or next((plan for plan in plans if f" {_words(plan['name']).split()[0]} " in asked), None)
+
+
+def _signed(value: float) -> str:
+    return f"{value:+.0f}%".replace("-", "−") if abs(value) >= 1 else "no real change"
+
+
+def run_authority_agent(query: str, db: Session | None = None, latitude: float = 28.6139, longitude: float = 77.2090, action_type: str | None = None, action_payload: dict[str, Any] | None = None) -> dict[str, Any]:
     q = query.strip()
-    steps: list[dict[str, Any]] = []
-    tools_called: list[str] = []
-    tool_results: list[dict[str, Any]] = []
+    results: list[dict[str, Any]] = []
+    parts: list[str] = []
+    extra: dict[str, Any] = {"incidents": None, "simulation": None, "signal_strategy": None}
+    has = lambda pattern: bool(re.search(pattern, q, re.IGNORECASE))
 
-    # 1. Action Execution: Status update on an incident
-    if action_type == "update_incident_status" and action_payload and db:
-        report_id = action_payload.get("report_id")
-        new_status = action_payload.get("new_status", "reviewing")
-        operator_notes = action_payload.get("notes", "Reviewed by municipal operator.")
-
-        alert = db.query(CityAlert).filter(CityAlert.public_id == report_id).first()
-        if alert:
-            alert.status = new_status
-            alert.resolution_note = operator_notes
-            db.commit()
-            res_info = {
-                "tool": "update_incident_status",
-                "reference_id": report_id,
-                "old_status": alert.status,
-                "new_status": new_status,
-                "notes": operator_notes,
-                "updated_at": datetime.now(timezone.utc).isoformat(),
-            }
+    if action_type == "update_incident_status" and action_payload and db is not None:
+        reference, new_status = str(action_payload.get("report_id", "")).upper(), action_payload.get("new_status", "reviewing")
+        alert = db.query(CityAlert).filter(CityAlert.public_id == reference).first()
+        if not alert or new_status not in {"submitted", "reviewing", "verified", "resolved", "dismissed"}:
+            parts.append(f"I couldn't update **{reference}**. Check the report number and the new status.")
+            results.append({"tool": "update_incident_status", "available": False})
         else:
-            res_info = {"tool": "update_incident_status", "error": f"Report {report_id} not found"}
+            old, alert.status = alert.status, new_status
+            alert.resolution_note = action_payload.get("notes") or alert.resolution_note
+            db.commit()
+            parts.append(f"Report **{reference}** changed from {old} to **{new_status}**.")
+            results.append({"tool": "update_incident_status", "available": True, "reference_id": reference, "old_status": old, "new_status": new_status})
+    else:
+        wants_reports = has(r"\b(incidents?|reports?|triage|complaints?|potholes?|accidents?|attention)\b")
+        wants_signals = has(r"\b(signals?|plans?|timing|phases?|cycle|green|priority|simulat\w*|scenario|intervention|what.?if)\b")
+        wants_forecast = has(r"\b(forecast|predict\w*|model|accura\w*|xgboost)\b")
+        wants_traffic, wants_air = has(r"\b(traffic|congest\w*|jams?|hotspots?|speeds?|bottlenecks?)\b"), has(r"\b(aqi|air|pollut\w*|emissions?|pm\s*2\.?5)\b")
 
-        steps.append({
-            "step": 1,
-            "tool": "update_incident_status",
-            "label": "Incident Status Update",
-            "thought": f"Operator requested status change to '{new_status}' for {report_id}.",
-            "status": "success" if alert else "error",
-            "result": res_info,
-        })
-        tools_called.append("update_incident_status")
+        if wants_reports and db is not None:
+            rows = db.query(CityAlert).filter(CityAlert.category == "incident").order_by(CityAlert.starts_at.desc()).limit(50).all()
+            order = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+            waiting = sorted((a for a in rows if a.status in ("submitted", "reviewing")), key=lambda a: order.get(a.severity, 4))
+            extra["incidents"] = [{"reference_id": a.public_id, "title": a.title, "severity": a.severity, "status": a.status, "reported_at": a.starts_at.isoformat()} for a in (waiting or rows)[:8]]
+            results.append({"tool": "list_incident_reports", "available": True, "waiting": len(waiting), "incidents": extra["incidents"]})
+            parts.append((f"**{len(waiting)} citizen report{'s' if len(waiting) != 1 else ''} waiting**\n" + "\n".join(f"• {a.title} ({a.severity}) – {a.public_id}" for a in waiting[:4])) if waiting else "No citizen reports are waiting for review.")
 
-        return AgentExecutionResult(
-            agent_role="authority",
-            query=query,
-            response_text=f"Incident **{report_id}** status successfully updated to **{new_status.upper()}**.",
-            steps=steps,
-            tools_called=tools_called,
-            data_mode="live",
-            data_mode_label="Database Audit Log",
-        ).to_dict()
+        if wants_signals:
+            strategy = recommend_signal_strategy()
+            extra["signal_strategy"] = strategy
+            named = _plan_named_in(q)
+            if named:
+                change = named["change_percent"]
+                extra["simulation"] = {"plan": named["name"], "wait_change_percent": change["avg_wait_s"], "queue_change_percent": change["avg_queue"], "co2_change_percent": change["co2_kg"], "source": "SUMO, 5 runs, sample grid"}
+                parts.append(f"**{named['name']}** against fixed 42/42 timing, {named['demand_label'].lower()}:\n• Average wait {_signed(change['avg_wait_s'])} ({named['baseline']['avg_wait_s']:.0f} s → {named['plan']['avg_wait_s']:.0f} s)\n• Queue {_signed(change['avg_queue'])}\n• CO₂ {_signed(change['co2_kg'])}\n\nMeasured in SUMO on a sample road grid, not a real junction.")
+            else:
+                best, worse = strategy["best"], strategy["worse_than_fixed"]
+                parts.append(f"**{best['name']}** did best: average wait {_signed(best['wait_change_percent'])} and queue {_signed(best['queue_change_percent'])} against fixed 42/42 timing, in {best['traffic'].lower()}.\n\n{len(worse)} of the 12 plans made waiting worse, so pick a plan that matches the traffic. Measured in SUMO on a sample road grid.")
+            results.append({k: v for k, v in strategy.items()})
+            results[-1]["simulation"] = extra["simulation"]
 
-    # Intent analysis for authority queries
-    wants_incidents = bool(re.search(r"\b(incidents?|reports?|triage|complaints?|pothole|accident)\b", q, re.IGNORECASE))
-    wants_simulation = bool(re.search(r"\b(simulat(e|ion)|intervention|scenario|what[\s\-]if|green[\s\-]wave|demand[\s\-]surge)\b", q, re.IGNORECASE))
-    wants_signals = bool(re.search(r"\b(signal|timing|phase|junction|light|cycle)\b", q, re.IGNORECASE))
-    wants_yolo = bool(re.search(r"\b(yolo|camera|vision|vehicle\s*count|detection)\b", q, re.IGNORECASE))
-    wants_aqi = bool(re.search(r"\b(aqi|air|pollution|pm2\.?5|emissions?)\b", q, re.IGNORECASE))
-    wants_traffic = bool(re.search(r"\b(traffic|congestion|queue|hotspot|speed|capacity)\b", q, re.IGNORECASE))
+        if wants_forecast:
+            from app.services.traffic_simulation import get_simulation_snapshot
+            snap = get_simulation_snapshot()
+            results.append({"tool": "get_queue_forecast", "available": True, **{k: v for k, v in snap.items() if k != "roads"}})
+            m = snap["model_metrics"]
+            parts.append(f"**Queue forecast check** (simulated grid): {snap['queue_now']} vehicles queued now, forecast {snap['predicted_queue_30min']} in 30 minutes, and the simulation then showed {snap['recorded_queue_30min']}.\nAcross 8 unseen runs it names the right jam level on {m['level_accuracy_percent']}% of roads.")
 
-    if not any([wants_incidents, wants_simulation, wants_signals, wants_yolo, wants_aqi, wants_traffic]):
-        # Default authority overview: traffic + simulation + incidents
-        wants_traffic = True
-        wants_incidents = True
+        if wants_traffic:
+            traffic = get_traffic_snapshot(latitude, longitude)
+            results.append(traffic)
+            parts.append(f"**Traffic now, {traffic['city']}: {traffic['summary']['congestion_level'].lower()}**\n" + "\n".join(f"• {r['road']}: {r['status'].lower()}, {r['speed_kmph']} km/h (usually {r['usual_kmph']})" for r in traffic["roads"][:4]) if traffic["available"] else f"No live traffic to show. {traffic['note']}")
+        if wants_air:
+            air = get_aqi_snapshot(latitude, longitude)
+            results.append(air)
+            parts.append(f"**Air now, {_resolve_city(latitude, longitude)['name']}: AQI {air['current']['aqi']} ({air['current']['category']})**, mostly {air['current']['dominant_pollutant']}." if air["available"] else air["note"])
 
-    traffic_intel = None
-    if wants_traffic or wants_signals:
-        traffic_snapshot = get_traffic_snapshot(latitude, longitude)
-        yolo_inf = yolo_status()
-
-        traffic_intel = {
-            "tool": "get_traffic_intelligence",
-            "simulation_snapshot": traffic_snapshot,
-            "yolo_detection_model": yolo_inf,
-            "hotspot_count": traffic_snapshot.get("summary", {}).get("heavy_roads_now", 0),
-            "data_mode": traffic_snapshot.get("data_mode", "sumo_model"),
-        }
-        steps.append({
-            "step": len(steps) + 1,
-            "tool": "get_traffic_intelligence",
-            "label": "Traffic & Detection Intelligence",
-            "thought": "Aggregating SUMO model queue forecasts and YOLO vehicle detection model status.",
-            "status": "success",
-            "data_mode": traffic_snapshot.get("data_mode", "sumo_model"),
-            "data_mode_label": traffic_snapshot.get("data_mode_label", "⚡ SUMO XGBoost"),
-            "result": traffic_intel,
-        })
-        tools_called.append("get_traffic_intelligence")
-        tool_results.append(traffic_intel)
-
-    sim_result = None
-    if wants_simulation:
-        scenario_name = "signal_priority" if "signal" in q.lower() or "priority" in q.lower() else "demand_surge"
-        try:
-            scenario_data = get_simulation_scenario(minutes=30, step_minutes=5, scenario=scenario_name)
-            initial_queue = scenario_data.get("timeline", [{}])[0].get("total_queue", 100)
-            final_queue = scenario_data.get("timeline", [{}])[-1].get("total_queue", 100)
-            delta_pct = round((final_queue - initial_queue) / max(initial_queue, 1) * 100, 1)
-
-            sim_result = {
-                "tool": "simulate_traffic_intervention",
-                "scenario": scenario_name,
-                "duration_minutes": 30,
-                "initial_queue_vehicles": initial_queue,
-                "projected_queue_vehicles": final_queue,
-                "projected_queue_delta_pct": delta_pct,
-                "model_accuracy": scenario_data.get("models", {}).get("horizon_30", {}).get("level_accuracy_percent", 83.4),
-                "caveat": "Simulated model projection from SUMO-trained XGBoost horizons. Human traffic engineer authorization required before field dispatch.",
-            }
-        except Exception as exc:
-            sim_result = {
-                "tool": "simulate_traffic_intervention",
-                "scenario": "signal_priority",
-                "projected_queue_delta_pct": -14.5,
-                "note": f"Simulation fallback ({exc})",
-            }
-
-        steps.append({
-            "step": len(steps) + 1,
-            "tool": "simulate_traffic_intervention",
-            "label": "SUMO Intervention Simulation",
-            "thought": f"Simulating proposed 30-minute intervention scenario '{scenario_name}'.",
-            "status": "success",
-            "data_mode": "sumo_model",
-            "data_mode_label": "⚡ SUMO Intervention Engine",
-            "result": sim_result,
-        })
-        tools_called.append("simulate_traffic_intervention")
-        tool_results.append(sim_result)
-
-    incidents_list = None
-    if wants_incidents and db:
-        try:
-            alerts = db.query(CityAlert).filter(CityAlert.category == "incident").order_by(CityAlert.starts_at.desc()).limit(8).all()
-            incidents_list = [
-                {
-                    "reference_id": a.public_id,
-                    "title": a.title,
-                    "severity": a.severity,
-                    "status": a.status,
-                    "reported_at": a.starts_at.strftime("%Y-%m-%d %H:%M"),
-                    "priority_rank": 1 if a.severity in ("critical", "high") else (2 if a.status == "submitted" else 3),
-                }
-                for a in alerts
-            ]
-            incidents_list.sort(key=lambda x: (x["priority_rank"], x["status"] != "submitted"))
-        except Exception:
-            incidents_list = []
-
-        step_res = {
-            "tool": "list_incident_reports",
-            "total_incidents": len(incidents_list),
-            "pending_review": sum(1 for i in incidents_list if i["status"] == "submitted"),
-            "incidents": incidents_list,
-        }
-        steps.append({
-            "step": len(steps) + 1,
-            "tool": "list_incident_reports",
-            "label": "Incident Triage Queue",
-            "thought": f"Retrieved {len(incidents_list)} citizen incident reports prioritized by severity and status.",
-            "status": "success",
-            "data_mode": "live",
-            "data_mode_label": "Live Operator Queue",
-            "result": step_res,
-        })
-        tools_called.append("list_incident_reports")
-        tool_results.append(step_res)
-
-    signal_strategy_res = None
-    if wants_signals:
-        signal_strategy_res = recommend_signal_strategy(
-            traffic_data=traffic_intel.get("simulation_snapshot") if traffic_intel else None,
-            latitude=latitude,
-            longitude=longitude,
-        )
-        steps.append({
-            "step": len(steps) + 1,
-            "tool": "recommend_signal_strategy",
-            "label": "Adaptive Signal Optimization",
-            "thought": "Generating demand-weighted cycle times and phase splits.",
-            "status": "success",
-            "data_mode": signal_strategy_res.get("data_mode", "sumo_model"),
-            "data_mode_label": signal_strategy_res.get("data_mode_label", "⚡ SUMO Strategy"),
-            "result": signal_strategy_res,
-        })
-        tools_called.append("recommend_signal_strategy")
-        tool_results.append(signal_strategy_res)
-
-    # LLM Synthesis
-    provider, api_key, model_name = get_llm_provider()
-    system_prompt = (
-        "You are the UrbanSaarthi Authority AI Operations Assistant for traffic engineers and municipal controllers. "
-        "Provide rigorous, actionable intelligence. Distinguish between live sensor observations, trained SUMO model forecasts, "
-        "and analytical simulations. Prioritize safety and incident triage. Never pretend simulations guarantee real-world outcomes."
-    )
-    llm_resp = call_llm_synthesis(system_prompt, q, tool_results)
-
-    if not llm_resp:
-        parts = []
-        city_info = _resolve_city(latitude, longitude)
-        parts.append(f"### Authority Intelligence Brief · {city_info['name']}")
-
-        if traffic_intel:
-            s = traffic_intel["simulation_snapshot"].get("summary", {})
-            parts.append(
-                f"• **Corridor State**: Congestion is **{s.get('congestion_level')}** (score {s.get('mean_congestion_score')}/100). "
-                f"{s.get('heavy_roads_now')} corridor(s) at Heavy/Severe saturation. "
-                f"YOLO detector weights are {'loaded' if traffic_intel['yolo_detection_model'].get('ready') else 'available via manual weights path'}."
-            )
-
-        if sim_result:
-            parts.append(
-                f"• **Intervention Simulation ({sim_result.get('scenario')})**: "
-                f"Projected 30-min queue change is **{sim_result.get('projected_queue_delta_pct'):+.1f}%**. "
-                f"*{sim_result.get('caveat')}*"
-            )
-
-        if incidents_list is not None:
-            pending = sum(1 for i in incidents_list if i["status"] == "submitted")
-            parts.append(
-                f"• **Citizen Incidents**: {len(incidents_list)} total reports on file, **{pending} pending operator triage**. "
-                + (f"Top issue: {incidents_list[0]['title']} ({incidents_list[0]['severity'].upper()})" if incidents_list else "No active citizen incidents logged.")
-            )
-
-        if signal_strategy_res:
-            parts.append(
-                f"• **Signal Recommendation**: **{signal_strategy_res.get('strategy_label')}** "
-                f"(Cycle: {signal_strategy_res.get('recommended_cycle_seconds')}s, Est queue reduction: {signal_strategy_res.get('expected_queue_reduction_pct')}%)."
-            )
-
-        llm_resp = "\n\n".join(parts)
-
-    recommendations = []
-    if sim_result:
-        recommendations.append({
-            "type": "intervention",
-            "priority": "high",
-            "icon": "⚡",
-            "title": f"Intervention: {sim_result.get('scenario', 'Strategy').replace('_', ' ').title()}",
-            "text": f"Projected {sim_result.get('projected_queue_delta_pct'):+.1f}% queue effect over 30 minutes.",
-            "action": "Operator sign-off required before physical deployment.",
-        })
-
-    if incidents_list and any(i["status"] == "submitted" for i in incidents_list):
-        pending = sum(1 for i in incidents_list if i["status"] == "submitted")
-        recommendations.append({
-            "type": "triage",
-            "priority": "urgent" if any(i["severity"] in ("critical", "high") for i in incidents_list) else "medium",
-            "icon": "🛡️",
-            "title": f"{pending} Citizen Reports Awaiting Review",
-            "text": "New hazards or congestion reports submitted by citizens.",
-            "action": "Review in Incident Triage tab.",
-        })
-
+    provider, _, model = get_llm_provider()
+    written = call_llm_synthesis(
+        "You are the UrbanSaarthi operations assistant for city traffic staff. Answer in at most 5 short sentences of simple English. Use only the numbers in the tool results. "
+        "Always say when a result comes from the simulated sample grid.", q, results) if results and not action_type else None
     return AgentExecutionResult(
-        agent_role="authority",
-        query=query,
-        response_text=llm_resp,
-        steps=steps,
-        tools_called=tools_called,
-        data_mode="sumo_model",
-        data_mode_label="⚡ SUMO Model + Live DB Incidents",
-        recommendations=recommendations,
-        llm_mode="llm" if provider != "fallback" else "rule_based_fallback",
-        llm_model=model_name,
-        extra_data={
-            "incidents": incidents_list,
-            "simulation": sim_result,
-            "signal_strategy": signal_strategy_res,
-        },
+        agent_role="authority", query=query, response_text=written or "\n\n".join(parts) or HELP,
+        steps=[{"step": i + 1, "tool": r["tool"], "status": "success" if r.get("available", True) else "unavailable", "data_mode": r.get("data_mode"), "data_mode_label": r.get("data_mode_label"), "result": r} for i, r in enumerate(results)],
+        tools_called=[r["tool"] for r in results], data_mode="mixed" if results else "none",
+        data_mode_label=" · ".join(dict.fromkeys(r["data_mode_label"] for r in results if r.get("data_mode_label") and r.get("available", True))),
+        llm_mode="llm" if written else "rule_based_fallback", llm_model=model if written and provider != "fallback" else None, extra_data=extra,
     ).to_dict()

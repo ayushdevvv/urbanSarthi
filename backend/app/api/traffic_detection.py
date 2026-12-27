@@ -190,7 +190,7 @@ def run_traffic_ops_workflow(payload: OpsWorkflowIn, request: Request, db: Sessi
         signal_plan_id=plan.id, name=f"60-minute {payload.scenario.replace('_', ' ')} forecast", engine=str(forecast.get("engine") or forecast.get("mode") or "trained-xgboost-60min-scenario")[:80],
         status="completed", baseline=timeline[0] if timeline else {}, proposed_phases=phases,
         results={"mode": forecast.get("mode"), "engine": forecast.get("engine"), "scenario": payload.scenario, "duration_minutes": 60, "summary": summary, "timeline": compact_timeline, "baseline_timeline": forecast.get("baseline_timeline"), "models": forecast.get("models"), "training_data": forecast.get("training_data"), "evidence_linkage_note": forecast.get("evidence_linkage_note")},
-        caveats=list(forecast.get("notes") or []) + (["The uploaded video is stored as measured evidence but does not directly calibrate the global XGBoost forecast features."] if forecast.get("mode") != "native_sumo_simulation" else []) + ["No commands are sent to physical traffic signal controllers."],
+        caveats=list(forecast.get("notes") or []) + (["Vehicle counts from the uploaded video are saved as evidence (the video itself is not), and they do not directly calibrate the global XGBoost forecast features."] if forecast.get("mode") != "native_sumo_simulation" else []) + ["No commands are sent to physical traffic signal controllers."],
     )
     db.add(simulation)
     db.flush()

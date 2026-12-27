@@ -1,22 +1,75 @@
-import {useEffect,useState} from 'react';
-import {MapContainer,TileLayer,CircleMarker,Popup,useMap} from 'react-leaflet';
-import {api} from '../../services/api/client.js';
-import './pollution-heatmap.css';
-const cities={Mumbai:[19.076,72.878],Delhi:[28.614,77.209],Bengaluru:[12.972,77.595],Lucknow:[26.847,80.946]};
-const valid=v=>v!=null&&Number.isFinite(Number(v));
-const color=v=>v<=30?'#16a34a':v<=60?'#eab308':v<=90?'#f97316':'#dc2626';
-function Center({coords}){const map=useMap();useEffect(()=>{map.setView(coords,10)},[map,coords]);return null;}
-export default function PollutionHeatmapPage(){
- const [city,setCity]=useState('Mumbai'),[points,setPoints]=useState([]),[busy,setBusy]=useState(false),[note,setNote]=useState(''),[refresh,setRefresh]=useState(0);
- const coords=cities[city];
- useEffect(()=>{let active=true;const controller=new AbortController();setBusy(true);setPoints([]);setNote('');
- const grid=Array.from({length:25},(_,i)=>[coords[0]+(Math.floor(i/5)-2)*.08,coords[1]+(i%5-2)*.08]);
- const url=new URL('https://air-quality-api.open-meteo.com/v1/air-quality');url.search=new URLSearchParams({latitude:grid.map(p=>p[0]).join(','),longitude:grid.map(p=>p[1]).join(','),current:'pm2_5,pm10',timezone:'auto'});
- const timer=setTimeout(()=>controller.abort(),18000);
- const model=fetch(url,{signal:controller.signal}).then(r=>{if(!r.ok)throw Error('Model feed unavailable');return r.json()}).then(data=>(Array.isArray(data)?data:[data]).flatMap((r,i)=>valid(r.current?.pm2_5)&&grid[i]?[{id:`model-${i}`,lat:grid[i][0],lon:grid[i][1],pm:Number(r.current.pm2_5),pm10:r.current.pm10,source:'Open-Meteo / CAMS model',time:r.current.time}]:[]));
- const sensor=api.get('/mobile-intelligence/heatmap?hours=24&limit=3000',{timeoutMs:12000,fallbackGraceMs:0,signal:controller.signal}).then(r=>(r.cells||[]).flatMap(c=>valid(c.center?.latitude)&&valid(c.center?.longitude)&&valid(c.pm25_mean_ugm3)&&Math.abs(c.center.latitude-coords[0])<.5&&Math.abs(c.center.longitude-coords[1])<.5?[{id:c.cell_id,lat:Number(c.center.latitude),lon:Number(c.center.longitude),pm:Number(c.pm25_mean_ugm3),pm10:c.pm10_mean_ugm3,source:'IoT sensor cell',time:c.latest_observation_at}]:[]));
- Promise.allSettled([model,sensor]).then(results=>{if(!active)return;setPoints(results.flatMap(r=>r.status==='fulfilled'?r.value:[]));setNote(results.some(r=>r.status==='rejected')?'One or more feeds unavailable. Only available readings are displayed.':'Model grid values may share the same underlying forecast cell.');setBusy(false);clearTimeout(timer)});return()=>{active=false;clearTimeout(timer);controller.abort()};},[city,refresh,coords]);
- const modeled=points.filter(p=>p.source.startsWith('Open')), measured=points.filter(p=>!p.source.startsWith('Open'));const avg=arr=>arr.length?(arr.reduce((s,p)=>s+p.pm,0)/arr.length).toFixed(1):'—';
- const bins=[{name:'0–30',test:p=>p.pm<=30},{name:'31–60',test:p=>p.pm>30&&p.pm<=60},{name:'61–90',test:p=>p.pm>60&&p.pm<=90},{name:'Above 90',test:p=>p.pm>90}];
- return <main className="ph-page"><header><div><small>FIELD NETWORK / AIR QUALITY</small><h1>Pollution Heatmap</h1><p>Explore particulate pollution across the city using modeled air quality and available mobile sensor cells.</p></div><div><select value={city} onChange={e=>setCity(e.target.value)}>{Object.keys(cities).map(c=><option key={c}>{c}</option>)}</select> <button disabled={busy} onClick={()=>setRefresh(x=>x+1)}>{busy?'Loading…':'Refresh'}</button></div></header><div className="ph-stats">{[['Model locations',modeled.length],['Sensor cells',measured.length],['Model mean PM2.5',avg(modeled)],['Sensor mean PM2.5',avg(measured)]].map(([label,value])=><article key={label}><small>{label}</small><strong>{value}</strong></article>)}</div><section className="ph-card"><h2>City pollution intensity</h2><p>PM2.5 in µg/m³ · filled circles = model · outlined circles = IoT · not official AQI</p><MapContainer center={coords} zoom={10} style={{height:480,width:'100%'}}><Center coords={coords}/><TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="© OpenStreetMap contributors"/>{points.map(p=><CircleMarker key={p.id} center={[p.lat,p.lon]} radius={p.source.startsWith('Open')?18:9} pathOptions={{color:color(p.pm),fillColor:color(p.pm),fillOpacity:p.source.startsWith('Open') ? .35 : .05,weight:p.source.startsWith('Open')?1:3}}><Popup><b>{p.source}</b><br/>PM2.5: {p.pm.toFixed(1)} µg/m³<br/>PM10: {p.pm10??'Unavailable'}<br/>{p.time}</Popup></CircleMarker>)}</MapContainer><div className="ph-legend">{bins.map((b,i)=><span key={b.name}><i style={{background:color([15,45,75,100][i])}}/>{b.name}</span>)}</div><p>{busy?'Fetching pollution data…':note}{!busy&&!points.length?' No readings available.':''}</p></section><div className="ph-charts">{[[modeled,'Modeled concentration distribution'],[measured,'Measured sensor distribution']].map(([arr,title])=><section className="ph-card" key={title}><h2>{title}</h2>{bins.map((b,i)=><div className="ph-bar" key={b.name}><span>{b.name}</span><div><i style={{width:`${arr.length?100*arr.filter(b.test).length/arr.length:0}%`,background:color([15,45,75,100][i])}}/></div><b>{arr.filter(b.test).length}</b></div>)}</section>)}</div><p>Sources: Open-Meteo air quality API (CAMS modeled concentrations), UrbanSaarthi mobile intelligence API. Concentration bands are visualization bins, not CPCB AQI categories.</p></main>;
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { MapContainer, Popup, Rectangle, TileLayer, useMap } from 'react-leaflet';
+import PageIntro from '../../components/shared/PageIntro.jsx';
+import { useApp } from '../../context/AppContext.jsx';
+import { api } from '../../services/api/client.js';
+import { AQI_BANDS, aqiBand, subIndex } from '../../services/cpcb.js';
+import { formatDateTime } from '../../utils/format.js';
+
+const STREET = 0.001, REGION = 0.4;      // about 100 m, and the real grid of the air model (about 40 km)
+const bandOf = (pm) => aqiBand(subIndex('PM2.5', pm));
+
+function Fit({ cells, centre, zoom }) {
+  const map = useMap();
+  const key = cells.map((cell) => cell.id).join();
+  useEffect(() => {
+    if (cells.length) map.fitBounds(cells.flatMap((cell) => cell.bounds), { padding: [30, 30], maxZoom: 16 });
+    else map.setView(centre, zoom);
+  }, [map, key, centre[0], centre[1], zoom]); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
+const box = (lat, lon, size) => [[lat - size / 2, lon - size / 2], [lat + size / 2, lon + size / 2]];
+
+export default function PollutionHeatmapPage() {
+  const { city } = useApp();
+  const [view, setView] = useState('street');
+  const [street, setStreet] = useState(null);
+  const [region, setRegion] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    const quick = { timeoutMs: 12000, fallbackGraceMs: 0 };
+    Promise.allSettled([api.get('/iot/replay?limit=1000', quick), api.get('/mobile-intelligence/heatmap?hours=720&limit=3000', quick)]).then(([replay, mobile]) => {
+      if (!alive) return;
+      const bins = new Map();
+      ((replay.status === 'fulfilled' && replay.value.readings) || []).forEach((item) => {
+        const { latitude, longitude, pm25_ug_m3: pm } = item.reading;
+        if (typeof latitude !== 'number' || typeof longitude !== 'number' || pm == null) return;
+        const lat = Math.round(latitude / STREET) * STREET, lon = Math.round(longitude / STREET) * STREET, id = `${lat.toFixed(3)},${lon.toFixed(3)}`;
+        const bin = bins.get(id) || { id, lat, lon, sum: 0, count: 0, at: item.received_at };
+        bin.sum += pm; bin.count += 1; bin.at = item.received_at; bins.set(id, bin);
+      });
+      const cells = [...bins.values()].map((bin) => ({ id: bin.id, bounds: box(bin.lat, bin.lon, STREET), pm: bin.sum / bin.count, count: bin.count, at: bin.at }));
+      ((mobile.status === 'fulfilled' && mobile.value.cells) || []).forEach((cell) => { if (cell.center && cell.pm25_mean_ugm3 != null) cells.push({ id: cell.cell_id, bounds: box(cell.center.latitude, cell.center.longitude, STREET * 2), pm: Number(cell.pm25_mean_ugm3), count: cell.sample_count, at: cell.latest_observation_at }); });
+      setStreet(cells);
+      if (!cells.length) setView('region');
+    });
+    return () => { alive = false; };
+  }, []);
+  useEffect(() => {
+    let alive = true; setRegion(null);
+    const lat0 = Math.round(city.latitude / REGION) * REGION, lon0 = Math.round(city.longitude / REGION) * REGION;
+    const grid = Array.from({ length: 35 }, (_, i) => [lat0 + (Math.floor(i / 7) - 2) * REGION, lon0 + (i % 7 - 3) * REGION]);
+    const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 15000);
+    fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?${new URLSearchParams({ latitude: grid.map((p) => p[0].toFixed(2)).join(','), longitude: grid.map((p) => p[1].toFixed(2)).join(','), current: 'pm2_5', timezone: 'Asia/Kolkata' })}`, { signal: controller.signal })
+      .then((response) => { if (!response.ok) throw new Error(); return response.json(); })
+      .then((data) => { if (alive) setRegion(data.flatMap((row, i) => (row.current?.pm2_5 != null ? [{ id: `r${i}`, bounds: box(grid[i][0], grid[i][1], REGION), pm: row.current.pm2_5, at: `${row.current.time}:00+05:30` }] : []))); })
+      .catch(() => { if (alive) setRegion([]); }).finally(() => clearTimeout(timer));
+    return () => { alive = false; clearTimeout(timer); controller.abort(); };
+  }, [city]);
+  const cells = (view === 'street' ? street : region) || [];
+  const busy = (view === 'street' ? street : region) === null;
+  const centre = useMemo(() => [city.latitude, city.longitude], [city]);
+  const dirtiest = cells.length ? cells.reduce((a, b) => (b.pm > a.pm ? b : a)) : null;
+
+  return <div className="us-page">
+    <PageIntro title="Pollution Heatmap" description="Fine dust (PM2.5) street by street from our own sensor, and across the region from a satellite-based model."/>
+    <div className="us-chips" role="group" aria-label="Which map">{[['street', 'Streets, our sensor'], ['region', `Region around ${city.name}`]].map(([id, label]) => <button key={id} type="button" aria-pressed={view === id} className={view === id ? 'on' : ''} onClick={() => setView(id)}>{label}</button>)}</div>
+    <section className="panel us-map-panel is-tall">
+      <div className="leaflet-map"><MapContainer center={centre} zoom={view === 'street' ? 13 : 8} scrollWheelZoom={false} className="leaflet-canvas"><Fit cells={cells} centre={centre} zoom={view === 'street' ? 13 : 8}/><TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="© OpenStreetMap contributors"/>
+        {cells.map((cell) => { const band = bandOf(cell.pm); return <Rectangle key={cell.id} bounds={cell.bounds} pathOptions={{ color: band.text, weight: view === 'street' ? 1 : 0.5, fillColor: band.color, fillOpacity: view === 'street' ? 0.65 : 0.42 }}><Popup><b>PM2.5 {Math.round(cell.pm)} µg/m³</b><br/>{band.name}{cell.count ? <><br/>{cell.count} readings</> : null}<br/>{formatDateTime(cell.at)}</Popup></Rectangle>; })}</MapContainer></div>
+      <div className="us-map-legend">{AQI_BANDS.map((band, i) => <span key={band.name}><i className="us-dot" style={{ background: band.color }}/>{['0–30', '31–60', '61–90', '91–120', '121–250', 'Above 250'][i]}</span>)}</div>
+      <p className="us-pad us-muted" role="status">{busy ? 'Loading readings…' : !cells.length ? (view === 'street' ? <>Our sensor has not recorded a drive with GPS yet. Each square here will be about 100 m wide once it does. <Link to="/authority/iot">Open the sensor page</Link></> : 'The regional model isn’t answering right now.') : <>Highest: <b>{Math.round(dirtiest.pm)} µg/m³</b> ({bandOf(dirtiest.pm).name}). {view === 'street' ? 'Average of real readings in each 100 m square.' : 'Each square is about 40 km wide, which is as fine as this model gets. It can’t tell one street from another.'}</>}</p>
+    </section>
+  </div>;
 }

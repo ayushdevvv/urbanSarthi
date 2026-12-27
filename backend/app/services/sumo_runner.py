@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
@@ -33,7 +34,9 @@ def sumo_binary() -> str | None:
             configured = ""
     if configured and Path(configured).exists():
         return configured
-    return shutil.which("sumo") or shutil.which("sumo.exe")
+    # `pip install eclipse-sumo` puts the program next to Python, which a system service has no PATH to.
+    beside_python = Path(sys.executable).parent / "sumo"
+    return shutil.which("sumo") or shutil.which("sumo.exe") or (str(beside_python) if beside_python.exists() else None)
 
 
 def _routes_from_network(network_root: ET.Element, wanted: int = 8) -> list[list[str]]:

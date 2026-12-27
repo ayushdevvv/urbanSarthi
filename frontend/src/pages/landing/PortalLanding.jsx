@@ -1,101 +1,67 @@
-import { useState } from 'react';
-import { ArrowRight, Building2, BusFront, CarFront, Check, Leaf, Menu, Moon, Navigation, Route, Sun, TrafficCone, Video, Wind, X } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, Building2, Bus, CarFront, Megaphone, Menu, Moon, Navigation, PlayCircle, RadioTower, Route, Sun, Video, Wind, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext.jsx';
+import { loadAirReport } from '../../services/airQuality.js';
 import './landing.css';
 
-const snapshot = { vehicles: 1408, queue: 1350, forecast: 1475, roads: 80, accuracy: 83.4 };
-const num = (n) => n.toLocaleString('en-IN');
-
 const features = [
-  [Wind, 'Air quality', 'Check current AQI readings and the forecast before you step out.', '/citizen/air-quality'],
-  [CarFront, 'Traffic conditions', 'See road conditions and congestion levels across the city network.', '/citizen/traffic'],
-  [BusFront, 'Public transit', 'Explore transit options for your everyday journeys.', '/citizen/transit'],
-  [Route, 'My trips', 'Keep your journeys in one place and come back to them.', '/citizen/trips'],
-  [Video, 'Traffic Lab', 'Analyse traffic footage for city operations.', '/authority/traffic-lab'],
-  [TrafficCone, 'Signal plans', 'Review signal timing plans for busy junctions.', '/authority/signal-plans'],
+  [Route, 'Route planner', 'Real road routes with time, distance and CO₂ for your vehicle.', '/citizen'],
+  [Wind, 'Air quality', 'Today’s Indian AQI, health advice and the best hours to go out.', '/citizen/air-quality'],
+  [CarFront, 'Traffic near you', 'Which roads around you are heavy, slow or moving.', '/citizen/traffic'],
+  [Bus, 'Metro and bus', 'Plan a Delhi or Lucknow metro trip, find stops nearby.', '/citizen/transit'],
+  [Megaphone, 'Report a road problem', 'Tell the city about a pothole, flooding or a broken signal.', '/citizen?help=report'],
+  [PlayCircle, 'Traffic simulation', 'Test 12 signal plans on the same traffic, before and after.', '/authority/traffic-simulation'],
+  [Video, 'Traffic Lab', 'Count vehicles in a photo or video with our YOLO model.', '/authority/traffic-lab'],
+  [RadioTower, 'Sensor network', 'Our own ESP32 air sensor, carried on a vehicle.', '/authority/iot'],
 ];
+const steps = [
+  ['Sense', 'An ESP32 with an SPS30 dust sensor and GPS rides on a vehicle and sends PM2.5 for each street. Cameras count vehicles.'],
+  ['Predict', 'A model trained on simulated traffic warns of queues 30 to 60 minutes ahead.'],
+  ['Test', 'New signal timings run in the SUMO simulator first, so we know their effect on waiting and emissions.'],
+  ['Act', 'City staff approve the plan. Citizens get cleaner routes and health advice.'],
+];
+const sources = ['OpenStreetMap (roads, places, routes)', 'Copernicus CAMS through Open-Meteo (air quality)', 'TomTom (live road speeds, where connected)', 'Eclipse SUMO (traffic simulation)', 'CPCB (Indian AQI scale)', 'Our own ESP32 sensor node'];
 
 export default function PortalLanding() {
-  const navigate = useNavigate();
-  const { dark, setDark, language, toggleLanguage } = useApp();
+  const { dark, setDark, language, toggleLanguage, city } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
-  const goTo = (id) => { setMenuOpen(false); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }); };
-  const citizen = () => navigate('/citizen');
-  const authority = () => navigate('/authority/control');
-  const links = <><button type="button" onClick={() => goTo('features')}>Features</button><button type="button" onClick={() => goTo('portals')}>Portals</button></>;
+  const [air, setAir] = useState(null);
+  useEffect(() => { let alive = true; setAir(null); loadAirReport(city.latitude, city.longitude).then((report) => { if (alive) setAir(report); }).catch(() => {}); return () => { alive = false; }; }, [city]);
+  const links = [['#features', 'Features'], ['#how', 'How it works'], ['#sources', 'Data and team']].map(([href, label]) => <a key={href} href={href} onClick={() => setMenuOpen(false)}>{label}</a>);
 
-  return <div className={`lp ${dark ? 'dark' : ''}`}>
-    <header className="lp-nav lp-nav-scrolled">
-      <div className="lp-nav-inner">
-        <button className="lp-brand" type="button" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
-          <img className="lp-brand-mark" src="/urbansaarthi-logo.png" alt="" />
-          <span className="lp-brand-text"><strong>UrbanSaarthi</strong></span>
-        </button>
-        <nav className="lp-nav-links">{links}</nav>
-        <div className="lp-nav-right">
-          <button className="lp-tool" type="button" onClick={() => setDark(!dark)} aria-label={dark ? 'Light' : 'Dark'}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button>
-          <button className="lp-tool" type="button" onClick={toggleLanguage}>{language === 'EN' ? 'हिंदी' : 'English'}</button>
-          <button className="lp-btn lp-btn-primary" type="button" onClick={citizen}>Start now <ArrowRight size={15} /></button>
-          <button className="lp-menu-btn" type="button" aria-label="Menu" onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X size={20} /> : <Menu size={20} />}</button>
-        </div>
-      </div>
-      {menuOpen && <div className="lp-mobile-menu">{links}<button type="button" className="lp-mobile-cta" onClick={citizen}>Start now</button></div>}
+  return <div className={`lp us-lp ${dark ? 'dark' : ''}`}>
+    <header className="lp-nav lp-nav-scrolled"><div className="lp-nav-inner">
+      <a className="lp-brand" href="#top"><img className="lp-brand-mark" src="/urbansaarthi-logo.png" alt=""/><span className="lp-brand-text"><strong>UrbanSaarthi</strong></span></a>
+      <nav className="lp-nav-links" aria-label="On this page">{links}</nav>
+      <div className="lp-nav-right">
+        <button className="lp-tool" type="button" onClick={() => setDark(!dark)} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>{dark ? <Sun size={17}/> : <Moon size={17}/>}</button>
+        <button className="lp-tool us-lang" type="button" lang={language === 'EN' ? 'hi' : 'en'} data-no-translate onClick={toggleLanguage}>{language === 'EN' ? 'हिंदी' : 'English'}</button>
+        <button className="lp-menu-btn" type="button" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X size={20}/> : <Menu size={20}/>}</button>
+      </div></div>
+      {menuOpen && <div className="lp-mobile-menu">{links}</div>}
     </header>
-
-    <section className="lp-hero">
-      <div className="lp-hero-grid" />
-      <div className="lp-hero-inner">
+    <main id="top">
+      <section className="lp-hero"><div className="lp-hero-grid"/><div className="lp-hero-inner">
         <div className="lp-hero-copy">
-          <span className="lp-pill"><Leaf size={13} /> A smarter way through the city</span>
-          <h1>Move better. <span>Breathe easier.</span></h1>
-          <p>One calm place to explore road conditions, plan cleaner journeys, check air quality and understand how the city moves.</p>
-          <div className="lp-hero-actions">
-            <button className="lp-btn lp-btn-primary lp-btn-lg" type="button" onClick={citizen}><Navigation size={17} /> Citizen portal</button>
-            <button className="lp-btn lp-btn-outline lp-btn-lg" type="button" onClick={authority}><Building2 size={17} /> Authority portal</button>
-          </div>
-          <div className="lp-hero-checks">{['Easy access', 'Multi-city mobility', 'Air quality insights'].map((t) => <span key={t}><Check size={14} /> {t}</span>)}</div>
+          <h1>Less waiting at signals. <span>Cleaner air on the way.</span></h1>
+          <p>UrbanSaarthi helps city teams test signal timings before using them, and helps people choose a better route and time to travel.</p>
+          <div className="lp-hero-actions"><Link className="lp-btn lp-btn-primary lp-btn-lg" to="/citizen"><Navigation size={18}/>Plan my route</Link><Link className="lp-btn lp-btn-outline lp-btn-lg" to="/authority/login"><Building2 size={18}/>City team</Link></div>
         </div>
-        <div className="lp-hero-visual">
-          <div className="lp-mock">
-            <div className="lp-mock-bar"><i /><i /><i /><span>City model overview</span></div>
-            <div className="lp-mock-body">
-              <div className="lp-empty-doc"><TrafficCone size={21} /><div><strong>Traffic snapshot</strong><span>SUMO traffic forecast for Delhi NCR</span></div></div>
-              {[['Vehicles', 'Latest model frame', snapshot.vehicles], ['Current queue', 'Vehicles halted', snapshot.queue], ['Expected queue', '30 minutes ahead', snapshot.forecast]].map(([title, note, value]) =>
-                <div className="lp-empty-result" key={title}><CarFront size={18} /><div><strong>{title}</strong><span>{note}</span></div><b>{num(value)}</b></div>)}
-              <div className="lp-mock-ready"><span>Trained traffic model</span><span>Simulation observations</span></div>
-            </div>
-          </div>
-          <div className="lp-float lp-float-a"><Wind size={16} /><span>Air quality</span></div>
-          <div className="lp-float lp-float-b"><Route size={16} /><span>Cleaner journeys</span></div>
+        <div className="us-lp-card">
+          <small>Signals timed for a busy north–south road, against fixed timing</small>
+          <div><span><b>−28%</b>waiting per vehicle</span><span><b>−31%</b>vehicles in queues</span><span><b>−7%</b>CO₂</span></div>
+          <p>Measured in the SUMO simulator, average of 5 runs on a sample road grid.</p>
+          <Link to="/authority/traffic-simulation?plan=scenario-plan-1">See it play out <ArrowRight size={16}/></Link>
         </div>
       </div>
-      <div className="lp-stats">
-        {[[num(snapshot.queue), 'Current network queue'], [num(snapshot.forecast), 'Expected queue'], [snapshot.roads, 'Road segments'], [`${snapshot.accuracy}%`, 'Level accuracy on held out runs']].map(([v, l]) => <div key={l}><strong>{v}</strong><span>{l}</span></div>)}
-      </div>
-    </section>
-
-    <section className="lp-section" id="features">
-      <div className="lp-section-head"><span className="lp-eyebrow">FEATURES</span><h2>Everything you need to move through the city</h2><p>Tools for everyday journeys and for the teams who run the roads.</p></div>
-      <div className="lp-feature-grid">
-        {features.map(([Icon, title, text, to], i) => <div className="lp-feature" key={title} role="link" tabIndex={0} style={{ cursor: 'pointer' }} onClick={() => navigate(to)} onKeyDown={(e) => e.key === 'Enter' && navigate(to)}>
-          <div className="lp-feature-top"><span className="lp-feature-icon"><Icon size={20} /></span><span className="lp-feature-num">0{i + 1}</span></div>
-          <h3>{title}</h3><p>{text}</p>
-        </div>)}
-      </div>
-    </section>
-
-    <section className="lp-section" id="portals">
-      <div className="lp-split">
-        <div className="lp-split-copy"><span className="lp-eyebrow">CHOOSE YOUR EXPERIENCE</span><h2>One city, two ways in.</h2><p>Citizens plan their day. City teams watch the network and act on it.</p></div>
-        <div className="lp-gates">
-          <button type="button" className="lp-gate" onClick={citizen}><div className="lp-gate-top"><Navigation size={18} /><strong>Citizen portal</strong><ArrowRight size={18} /></div><p>For everyday journeys.</p></button>
-          <button type="button" className="lp-gate" onClick={authority}><div className="lp-gate-top"><Building2 size={18} /><strong>Authority portal</strong><ArrowRight size={18} /></div><p>For city operations.</p></button>
-        </div>
-      </div>
-    </section>
-
-    <section className="lp-cta"><div className="lp-cta-inner"><h2>Move better. Breathe easier.</h2><p>Start with the citizen portal and see how your city is moving.</p><button className="lp-btn lp-btn-white lp-btn-lg" type="button" onClick={citizen}>Start now <ArrowRight size={16} /></button></div></section>
-    <footer className="lp-footer"><div className="lp-footer-inner"><span className="lp-footer-brand">UrbanSaarthi</span><span>Air quality & traffic intelligence</span><span>Emergency: 112</span></div></footer>
+      {air && <Link className="us-lp-air" to="/citizen/air-quality" style={{ '--band': air.band.color }}><i/><span>Air in {city.name} now</span><b>AQI {air.aqi}, {air.band.name}</b><ArrowRight size={16}/></Link>}
+      </section>
+      <section className="lp-section" id="features"><div className="lp-section-head"><h2>What you can do</h2></div>
+        <div className="lp-feature-grid">{features.map(([Icon, title, text, to]) => <Link className="lp-feature" key={title} to={to}><span className="lp-feature-icon"><Icon size={20}/></span><h3>{title}</h3><p>{text}</p></Link>)}</div></section>
+      <section className="lp-section" id="how"><div className="lp-section-head"><h2>How it works</h2></div><ol className="us-lp-steps">{steps.map(([title, text]) => <li key={title}><h3>{title}</h3><p>{text}</p></li>)}</ol></section>
+      <section className="lp-section" id="sources"><div className="us-lp-about"><div><h2>Where the data comes from</h2><ul>{sources.map((item) => <li key={item}>{item}</li>)}</ul></div><div><h2>Who we are</h2><p>Team Navkalp, students at the Centre for Advanced Studies, AKTU Lucknow. We build the software and the sensor hardware ourselves.</p><p>This is a working prototype. It does not control real traffic signals, and simulation results are not measurements from a real junction.</p></div></div></section>
+    </main>
+    <footer className="lp-footer"><div className="lp-footer-inner"><span className="lp-footer-brand">UrbanSaarthi</span><span>Emergency: <a href="tel:112">112</a></span></div></footer>
   </div>;
 }

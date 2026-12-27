@@ -157,10 +157,9 @@ export default function TrafficSimulationScene({ roads = [], frame, scenario = '
           <div className="traffic3d-chip"><small>WAITING</small><b>{stats.stopped}</b></div>
           <div className="traffic3d-chip"><small>AVERAGE SPEED</small><b>{stats.speed} km/h</b></div>
           <div className="traffic3d-chip"><small>PEDESTRIANS</small><b>{pedestrianCount}</b></div>
-          <div className="traffic3d-chip traffic3d-chip-model"><small>QUEUED VEHICLES MODEL</small><b>{Number(frame?.queue_total || 0).toLocaleString('en-IN')}</b></div>
         </div>
         {!ready && !failed && <div className="traffic3d-overlay"><span className="traffic3d-spinner"/>Building the 3D junction</div>}
-        {failed && <div className="traffic3d-overlay">The 3D view could not start on this device. Turn on hardware acceleration in the browser and reload.</div>}
+        {failed && <div className="traffic3d-overlay">The 3D view could not start on this device. The road maps above show the same simulation without 3D.</div>}
       </div>
     </div>
     {!embedded && <div className="traffic-sim-scene-footer">

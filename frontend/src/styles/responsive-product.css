@@ -11,7 +11,7 @@ img, svg, canvas, video { max-width: 100%; }
 .authority-app .sidebar .brand { gap: 11px; }
 .brand-icon-image { width: 44px; height: 44px; border-radius: 13px; object-fit: contain; }
 .brand-wordmark b { font-size: 17px; }
-.brand-wordmark small { font-size: 10px; }
+.brand-wordmark small { font-size: 12px; }
 .authority-app .topbar { display: flex; align-items: center; gap: 13px; }
 .authority-app .crumb { flex: 1 1 auto; }
 .authority-app .top-actions { flex: 0 1 auto; display: flex; align-items: center; flex-wrap: nowrap; }
@@ -233,7 +233,7 @@ img, svg, canvas, video { max-width: 100%; }
 @media (max-width: 380px) {
   .citizen-app .citizen-header { padding-inline: 10px; }
   .citizen-app .citizen-header .brand-wordmark b { font-size: 13px; }
-  .citizen-app .citizen-nav-item { padding-inline: 7px; font-size: 9px; }
+  .citizen-app .citizen-nav-item { padding-inline: 7px; font-size: 12px; }
   .authority-app .content { padding-inline: 9px; }
   .authority-app .topbar { padding-inline: 7px; }
   .authority-app .top-actions .icon-btn { width: 32px; min-width: 32px; }

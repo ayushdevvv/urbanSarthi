@@ -37,11 +37,11 @@ def test_health_and_open_route_planning(client, monkeypatch):
     })
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["trip_id"] is not None
+    assert body["trip_id"] is None  # looking at a route does not save a trip
     assert len(body["routes"]) >= 2
     assert body["routes"][0]["data_quality"] == "estimated"
     history = client.get("/api/v1/trips")
-    assert history.status_code == 200 and len(history.json()) == 1
+    assert history.status_code == 200 and history.json() == []
 
 
 def test_ingestion_forecast_signal_simulation(client):

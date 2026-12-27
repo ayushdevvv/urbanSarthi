@@ -1,19 +1,14 @@
-import { Moon, Settings, Sun, Users } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import PageIntro from '../../components/shared/PageIntro.jsx';
-import { useApp } from '../../context/AppContext.jsx';
-import { API_BASE_URL } from '../../services/api/client.js';
+import { CITIES, useApp } from '../../context/AppContext.jsx';
 
 export default function SettingsPage() {
-  const { dark, setDark, language, toggleLanguage } = useApp();
-  return <>
-    <PageIntro eyebrow="PREFERENCES" title="Settings" description="Platform preferences. No account or sign in is required." />
-    <section className="panel settings-panel">
-      <h3><Users size={17}/> Shared workspace</h3>
-      <div className="setting-row"><div><b>Access mode</b><small>Citizen and authority portals are available without sign-in.</small></div><span className="setting-value">Public access · No sign-in</span></div>
-      <div className="setting-row"><div><b>Appearance</b><small>Use light surfaces or the deep green dark theme.</small></div><button className="utility" onClick={() => setDark(!dark)}>{dark ? <Sun size={15}/> : <Moon size={15}/>} {dark ? 'Light theme' : 'Dark theme'}</button></div>
-      <div className="setting-row"><div><b>Language</b><small>English / हिंदी preference.</small></div><button className="utility" onClick={toggleLanguage}>{language === 'EN' ? 'Switch to हिंदी' : 'Switch to English'}</button></div>
-      <div className="setting-row"><div><b>Backend API</b><small>Configured API base URL for the frontend.</small></div><span className="connected"><i/>{API_BASE_URL}</span></div>
-      <p className="api-note">This workspace is currently unauthenticated. Keep private operational data and credentials out of it until access controls are enabled.</p>
-    </section>
-  </>;
+  const { dark, setDark, language, toggleLanguage, city, setCity, signedIn, signOut } = useApp();
+  return <div className="us-page"><PageIntro title="Settings" description="These choices are kept in this browser."/>
+    <section className="panel us-settings">
+      <div><span><b>City</b><small>Where maps and air quality start</small></span><select value={city.id} aria-label="City" onChange={(event) => setCity(event.target.value)}>{Object.values(CITIES).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
+      <div><span><b>Appearance</b><small>{dark ? 'Dark' : 'Light'}</small></span><button className="utility" type="button" onClick={() => setDark(!dark)}>{dark ? 'Use light' : 'Use dark'}</button></div>
+      <div><span><b>Language</b></span><button className="utility" type="button" data-no-translate onClick={toggleLanguage}>{language === 'EN' ? 'हिंदी' : 'English'}</button></div>
+      <div><span><b>Access</b><small>{signedIn ? 'Signed in. You can make changes.' : 'Judge demo, view only'}</small></span>{signedIn ? <button className="utility" type="button" onClick={signOut}>Sign out</button> : <Link className="primary" to="/authority/login">Sign in</Link>}</div>
+    </section></div>;
 }

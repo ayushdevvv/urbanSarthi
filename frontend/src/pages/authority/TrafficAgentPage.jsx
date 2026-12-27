@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowRight, Bot, Check, CheckCircle2, Circle, Clock3, Cpu, Gauge, Leaf, LoaderCircle, RefreshCw, ShieldCheck, Sparkles, TrendingUp, Wind, XCircle } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { api } from '../../services/api/client.js';
+import { formatDateTime } from '../../utils/format.js';
 import { readLocalRecord, saveLocalRecord } from '../../services/apiSnapshot.js';
 import { useApp } from '../../context/AppContext.jsx';
 import './traffic-agent.css';
@@ -33,14 +34,14 @@ function MiniTimeline({ points = [] }) {
 }
 
 export default function TrafficAgentPage() {
-  const { notify } = useApp();
+  const { notify, signedIn } = useApp();
   const location = useLocation();
   const savedEvidence = useMemo(() => location.state?.evidence ? { value: location.state.evidence, savedAt: location.state.savedAt } : readLocalRecord('traffic-lab-last-report'), [location.key]);
   const [report, setReport] = useState(savedEvidence?.value || null);
   const [reportSavedAt, setReportSavedAt] = useState(savedEvidence?.savedAt || null);
   const [junctions, setJunctions] = useState([]);
   const [junctionId, setJunctionId] = useState('');
-  const [scenario, setScenario] = useState('signal_priority');
+  const [scenario, setScenario] = useState('baseline');
   const [cycleSeconds, setCycleSeconds] = useState('90');
   const [prompt, setPrompt] = useState('Review the traffic evidence, estimate corridor emissions, draft a safe adaptive signal plan and run the 60-minute forecast.');
   const [distanceKm, setDistanceKm] = useState(String(savedEvidence?.value?.segment_distance_km || 0.5));
@@ -104,7 +105,7 @@ export default function TrafficAgentPage() {
       if (runRevision !== revision.current) return;
       setWorkflow(result);
       saveLocalRecord('traffic-agent-last-workflow', result);
-      notify('TrafficSaarthi completed its analysis.');
+      notify('Draft plan is ready to review.');
     } catch (err) {
       if (runRevision !== revision.current) return;
       setError(err?.message || 'Agent unavailable. Retry to obtain an approvable draft.');
@@ -152,9 +153,9 @@ export default function TrafficAgentPage() {
   return <main className="traffic-agent-page">
     <header className="ta-hero">
       <div className="ta-hero-copy">
-        <div className="ta-eyebrow"><span className="ta-pulse-dot"/> URBANSAARTHI / TRAFFIC OPERATIONS</div>
+        
         <h1>Traffic Agent</h1>
-        <p>Turn saved traffic evidence into an emissions estimate, a candidate signal plan and a 60-minute traffic outlook. Every recommendation stays with an operator for review.</p>
+        <p>Turns a vehicle count from Traffic Lab into a draft signal plan and tests it in the simulator. A person always decides.</p>
         <div className="ta-hero-actions">
           <Link to="/authority/traffic-lab" className="ta-secondary-action">Open Traffic Lab <ArrowRight size={15}/></Link>
           <button type="button" className="ta-primary-action" onClick={() => runWorkflow()} disabled={!hasEvidence || !junctionId || loading || reviewBusy || !(Number(distanceKm) >= 0.001 && Number(distanceKm) <= 100)}>
@@ -164,34 +165,35 @@ export default function TrafficAgentPage() {
       </div>
       <div className="ta-hero-status">
         <span className="ta-status-icon is-ready"><Bot size={22}/></span>
-        <div><b>{loading ? 'Analysis in progress' : workflow ? 'Analysis ready' : 'Ready to analyse'}</b><small>Choose the footage location explicitly, then run the traffic workflow</small></div>
+        <div><b>{loading ? 'Analysis in progress' : workflow ? 'Analysis ready' : 'Ready to analyse'}</b><small>Choose a junction, then run the agent</small></div>
         <span className={`ta-status-chip ${loading ? 'working' : workflow ? 'done' : ''}`}>{loading ? 'RUNNING' : workflow ? 'READY' : 'READY'}</span>
       </div>
     </header>
 
+    {!signedIn && <div className="us-verdict">Running the agent saves a draft plan, so it needs a sign-in. Everything else on this page works in the demo.</div>}
     <section className="ta-workspace-grid">
       <div className="ta-panel ta-source-panel">
-        <div className="ta-panel-heading"><div><span>INPUT EVIDENCE</span><h2>What the agent is analysing</h2></div><span className="ta-soft-icon"><Activity size={18}/></span></div>
+        <div className="ta-panel-heading"><div><h2>Vehicle count to work from</h2></div><span className="ta-soft-icon"><Activity size={18}/></span></div>
         {hasEvidence ? <>
-          <div className="ta-evidence-source"><div className="ta-file-icon"><Gauge size={20}/></div><div><b>{report.source_filename || 'Saved traffic evidence'}</b><small>Vehicle detection · {report.video?.sampled_frames || 1} frames analysed{reportSavedAt ? ` · ${new Date(reportSavedAt).toLocaleString()}` : ''}</small></div><span>YOLO REPORT</span></div>
+          <div className="ta-evidence-source"><div className="ta-file-icon"><Gauge size={20}/></div><div><b>{report.source_filename || 'Saved traffic evidence'}</b><small>Vehicle detection · {report.video?.sampled_frames || 1} frames analysed{reportSavedAt ? ` · ${formatDateTime(reportSavedAt)}` : ''}</small></div><span>YOLO REPORT</span></div>
           <div className="ta-source-metrics"><div><small>Vehicles</small><b>{Number(totalVehicles).toLocaleString()}</b></div><div><small>Scene density</small><b>{report.congestion_estimate || '—'}</b></div><div><small>Confidence</small><b>{Math.round(Number(report.confidence_threshold || 0.3) * 100)}%</b></div></div>
-        </> : <div className="ta-no-evidence"><div><Gauge size={22}/></div><b>No saved YOLO report yet</b><p>Run an image or video analysis in Traffic Lab. Choose a junction and run Traffic Agent after creating a report in Traffic Lab.</p><Link to="/authority/traffic-lab" className="ta-inline-link">Create traffic evidence <ArrowRight size={14}/></Link></div>}
+        </> : <div className="ta-no-evidence"><div><Gauge size={22}/></div><b>No vehicle count yet</b><p>Count vehicles in a photo or video first. The result comes here by itself.</p><Link to="/authority/traffic-lab" className="ta-inline-link">Go to Traffic Lab <ArrowRight size={14}/></Link></div>}
         <div className="ta-control-grid">
           <label><span>Junction</span><select disabled={loading || reviewBusy} value={junctionId} onChange={(event) => setJunctionId(event.target.value)}><option value="">Choose reference junction</option>{junctions.map((item) => <option key={item.id} value={item.id}>{item.name} · #{item.id}</option>)}</select></label>
-          <label><span>Forecast scenario</span><select disabled={loading || reviewBusy} value={scenario} onChange={(event) => setScenario(event.target.value)}><option value="baseline">Baseline</option><option value="signal_priority">Signal priority sensitivity</option><option value="demand_surge">Demand surge sensitivity</option></select></label>
+          <label><span>Traffic to test with</span><select disabled={loading || reviewBusy} value={scenario} onChange={(event) => setScenario(event.target.value)}><option value="baseline">As counted</option><option value="demand_surge">25% more traffic</option></select></label>
           <label><span>Signal cycle</span><select disabled={loading || reviewBusy} value={cycleSeconds} onChange={(event) => setCycleSeconds(event.target.value)}><option value="60">60 seconds</option><option value="75">75 seconds</option><option value="90">90 seconds</option><option value="105">105 seconds</option><option value="120">120 seconds</option></select></label>
-          <label><span>Corridor distance (km)</span><input disabled={loading || reviewBusy} type="number" min="0.001" max="100" step="0.1" value={distanceKm} onChange={(event) => setDistanceKm(event.target.value)}/></label>
+          <label><span>Length of road (km)</span><input disabled={loading || reviewBusy} type="number" min="0.001" max="100" step="0.1" value={distanceKm} onChange={(event) => setDistanceKm(event.target.value)}/></label>
         </div>
-        <p className="ta-inline-note">Reference junction is selected by you; footage is not automatically geolocated. This is a simulation workspace, not live signal control.</p>
+        <p className="ta-inline-note">Pick the junction the video came from. The draft is tested on a sample road grid, not on that junction, and no real signal is touched.</p>
+        <label className="ta-prompt-field"><span>What should it look at?</span><textarea disabled={loading || reviewBusy} value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={700} rows={3}/></label>
         <button className="ta-primary-action" onClick={runWorkflow} disabled={!hasEvidence || !junctionId || loading || reviewBusy || !(Number(distanceKm) >= 0.001 && Number(distanceKm) <= 100)}>{loading ? "Running analysis…" : "Run Traffic Agent"}</button>
-        <label className="ta-prompt-field"><span>Operator instruction</span><textarea disabled={loading || reviewBusy} value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={700} rows={3}/></label>
         {junctions.length === 0 && <div className="ta-inline-note"><Clock3 size={15}/> No junction is registered yet. Select or register a junction to run the operations workflow.</div>}
       </div>
 
       <aside className={`ta-panel ta-visual-card ${loading ? 'is-working' : ''}`} aria-live="polite" aria-busy={loading}>
         <div className="ta-visual-orbit" aria-hidden="true"><i/><i/><i/><div className="ta-visual-core"><Bot size={46}/></div></div>
-        <h2>{loading ? 'Analysing traffic evidence' : error ? 'Analysis needs attention' : workflow ? 'Analysis available' : 'Traffic intelligence'}</h2>
-        <p>{loading ? 'Waiting for the analysis response. Your signal draft will appear here when ready.' : workflow ? 'Review the results and candidate signal plan below.' : 'Use the latest Traffic Lab report to prepare an operator-reviewed recommendation.'}</p>
+        <h2>{loading ? 'Working on the plan' : error ? 'It could not finish' : workflow ? 'Draft is ready' : 'Ready when you are'}</h2>
+        <p>{loading ? 'Waiting for the analysis response. Your signal draft will appear here when ready.' : workflow ? 'Review the results and candidate signal plan below.' : 'It drafts a signal plan from your latest vehicle count. You approve or reject it.'}</p>
         {loading && <div className="ta-visual-progress" aria-hidden="true"><i/></div>}
         {!loading && <span className="ta-visual-note"><ShieldCheck size={18}/> Operator approval required</span>}
       </aside>
@@ -213,24 +215,24 @@ export default function TrafficAgentPage() {
           <div className="ta-plan-summary"><div><small>Cycle length</small><b>{plan?.cycle_seconds || cycleSeconds}s</b></div><div><small>Phases</small><b>{plan?.phases?.length || 0}</b></div><div><small>Junction</small><b>{junctions.find((item) => String(item.id) === String(plan?.junction_id))?.name || 'Selected road'}</b></div></div>
           <p className="ta-plan-rationale">{plan?.rationale || 'No rationale was returned.'}</p>
           <div className="ta-phase-list">{(plan?.phases || []).map((phase, index) => <div className="ta-phase-row" key={phase.movement || phase.name || index}><div><b>{phase.name || phase.movement}</b><small>Green allocation</small></div><div className="ta-phase-track"><i style={{ width: `${Math.min(100, (Number(phase.green_seconds || 0) / Math.max(1, Number(plan.cycle_seconds || cycleSeconds))) * 100)}%` }}/></div><strong>{phase.green_seconds}s</strong><small>+ {phase.yellow_seconds}s yellow · {phase.all_red_seconds}s all-red</small></div>)}</div>
-          {preview ? null : plan?.id ? plan.status === 'approved' || plan.status === 'rejected' ? <div className="ta-reviewed-note"><CheckCircle2 size={16}/> Operator decision saved: {plan.status}{plan.status === 'approved' && <button onClick={createDispatchPreview} disabled={reviewBusy}>Create dispatch preview</button>}</div> : <div className="ta-review-actions"><div><ShieldCheck size={16}/><span>Human review required<br/><small>Approval records the decision. It does not operate physical lights.</small></span></div><button className="ta-reject-button" onClick={() => reviewPlan('reject')} disabled={reviewBusy || loading}>Reject</button><button className="ta-approve-button" onClick={() => reviewPlan('approve')} disabled={reviewBusy || loading}>{reviewBusy ? <LoaderCircle size={14} className="ta-spin"/> : <Check size={14}/>} Approve draft</button></div> : null}
+          {preview ? null : plan?.id ? plan.status === 'approved' || plan.status === 'rejected' ? <div className="ta-reviewed-note"><CheckCircle2 size={16}/> Operator decision saved: {plan.status}{plan.status === 'approved' && <button onClick={createDispatchPreview} disabled={reviewBusy}>Show what would be sent</button>}</div> : <div className="ta-review-actions"><div><ShieldCheck size={16}/><span>Human review required<br/><small>Approval records the decision. It does not operate physical lights.</small></span></div><button className="ta-reject-button" onClick={() => reviewPlan('reject')} disabled={reviewBusy || loading}>Reject</button><button className="ta-approve-button" onClick={() => reviewPlan('approve')} disabled={reviewBusy || loading}>{reviewBusy ? <LoaderCircle size={14} className="ta-spin"/> : <Check size={14}/>} Approve draft</button></div> : null}
         </article>
 
         <article className="ta-panel ta-forecast-panel">
           <div className="ta-panel-heading"><div><span>02 / SCENARIO FORECAST</span><h2>Next 60 minutes</h2></div><span className="ta-forecast-engine">60-minute outlook</span></div>
           <div className="ta-forecast-kpis"><div><small>Road network</small><b>{summary.road_count ?? workflow.simulation?.training_data?.road_edges ?? '—'}</b></div><div><small>Heavy roads · start</small><b>{summary.heavy_roads_start ?? '—'}</b></div><div><small>Heavy roads · +60m</small><b>{summary.heavy_roads_end ?? '—'}</b></div></div>
-          <MiniTimeline points={timeline}/>{workflow.simulation.baseline_timeline?.length > 0 && <><h3>Baseline queue timeline</h3><MiniTimeline points={workflow.simulation.baseline_timeline}/></>}
+          <MiniTimeline points={timeline}/>{workflow.simulation.baseline_timeline?.length > 0 && <><h3>Queue with today’s timing</h3><MiniTimeline points={workflow.simulation.baseline_timeline}/></>}
           <div className="ta-forecast-footnote">{workflow.simulation.mode === 'native_sumo_simulation' ? 'Synthetic network experiment informed by video vehicle mix; not a mapped junction.' : 'Model forecast only; not a simulation of the candidate signal plan.'}</div>
         </article>
       </section>
-      <section className="ta-panel"><div className="ta-panel-heading"><div><span>TOOL EXECUTION</span><h2>Confirmed analytical results</h2></div></div>{TOOL_STEPS.map(({key,title,detail,icon: Icon}) => <div className="ta-comparison-row" key={key}><Icon size={20}/><div><b>{title}</b><small>{detail}</small></div><strong>{calledTools.includes(key) ? 'Completed' : 'Not confirmed'}</strong></div>)}</section>
-      {workflow.simulation?.traffic_comparison && <section className="ta-panel"><h2>Baseline vs candidate</h2>{Object.entries(workflow.simulation.traffic_comparison).map(([key,value]) => <div className="ta-comparison-row" key={key}><b>{key.replaceAll('_',' ')}</b><span>Baseline: {value.baseline ?? 'Unavailable'}</span><span>Candidate: {value.proposed ?? 'Unavailable'}</span><strong>{value.change_percent == null ? '—' : `${value.change_percent}%`}</strong></div>)}</section>}
+      <section className="ta-panel"><div className="ta-panel-heading"><div><h2>What the agent did</h2></div></div>{TOOL_STEPS.map(({key,title,detail,icon: Icon}) => <div className="ta-comparison-row" key={key}><Icon size={20}/><div><b>{title}</b><small>{detail}</small></div><strong>{calledTools.includes(key) ? 'Completed' : 'Not confirmed'}</strong></div>)}</section>
+      {workflow.simulation?.traffic_comparison && <section className="ta-panel"><h2>Today’s timing against the draft</h2>{Object.entries(workflow.simulation.traffic_comparison).map(([key,value]) => <div className="ta-comparison-row" key={key}><b>{key.replaceAll('_',' ')}</b><span>Baseline: {value.baseline ?? 'Unavailable'}</span><span>Candidate: {value.proposed ?? 'Unavailable'}</span><strong>{value.change_percent == null ? '—' : `${value.change_percent}%`}</strong></div>)}</section>}
       {workflow.simulation?.emissions_comparison?.available && <section className="ta-panel"><h2>Simulated emissions comparison</h2><p>{workflow.simulation.emissions_comparison.method}</p>{Object.entries(workflow.simulation.emissions_comparison.change_percent || {}).map(([key,value]) => <div className="ta-comparison-row" key={key}><b>{key}</b><span>{value == null ? 'Unavailable' : `${value}% change vs baseline`}</span></div>)}</section>}
       {workflow.agent?.response && <section className="ta-panel ta-agent-assessment"><span className="ta-assessment-icon"><Bot size={18}/></span><div><span>TRAFFICSAARTHI ASSESSMENT</span><p>{workflow.agent.response}</p>{workflow.agent.llm_note && <small>{workflow.agent.llm_note}</small>}</div></section>}
       {workflow.simulation?.caveats?.length > 0 && <div className="ta-caveats"><ShieldCheck size={15}/><span>{workflow.simulation.caveats.join(' ')}</span></div>}
       {dispatchPreview && <pre className="ta-dispatch-preview">{JSON.stringify(dispatchPreview, null, 2)}</pre>}
     </>}
 
-    <footer className="ta-footer"><span>URBANSAARTHI · TRAFFIC AGENT</span><span>Evidence → Insight → Signal draft → Operator review</span></footer>
+    
   </main>;
 }

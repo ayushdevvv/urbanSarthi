@@ -7,6 +7,7 @@ from .mobility import RoutePlanIn
 from .mobility import RouteOptionOut
 from .mobility import RoutePlanOut
 from .mobility import TripOut
+from .mobility import TripSaveIn
 from .traffic import TrafficObservationIn
 from .traffic import TrafficObservationOut
 from .traffic import JunctionOut
@@ -32,4 +33,4 @@ from .traffic import JunctionCreateIn
 from .operations import DataSourceUpsertIn
 from .transit import GtfsImportOut
 
-__all__ = ['ORMModel', 'UserOut', 'UserRoleChangeIn', 'Coordinates', 'RoutePlanIn', 'RouteOptionOut', 'RoutePlanOut', 'TripOut', 'TrafficObservationIn', 'TrafficObservationOut', 'JunctionOut', 'AqiObservationIn', 'AqiObservationOut', 'TransitRouteOut', 'TransitStopOut', 'RealtimeArrivalIn', 'TransitAlertIn', 'ForecastOut', 'SignalPhaseIn', 'SignalPlanCreateIn', 'SignalPlanOut', 'ReviewIn', 'SimulationCreateIn', 'CityAlertCreateIn', 'ResolveAlertIn', 'TicketCreateIn', 'TicketOut', 'DataSourceOut', 'ClusterOut', 'JunctionCreateIn', 'DataSourceUpsertIn', 'GtfsImportOut']
+__all__ = ['ORMModel', 'UserOut', 'UserRoleChangeIn', 'Coordinates', 'RoutePlanIn', 'RouteOptionOut', 'RoutePlanOut', 'TripOut', 'TripSaveIn', 'TrafficObservationIn', 'TrafficObservationOut', 'JunctionOut', 'AqiObservationIn', 'AqiObservationOut', 'TransitRouteOut', 'TransitStopOut', 'RealtimeArrivalIn', 'TransitAlertIn', 'ForecastOut', 'SignalPhaseIn', 'SignalPlanCreateIn', 'SignalPlanOut', 'ReviewIn', 'SimulationCreateIn', 'CityAlertCreateIn', 'ResolveAlertIn', 'TicketCreateIn', 'TicketOut', 'DataSourceOut', 'ClusterOut', 'JunctionCreateIn', 'DataSourceUpsertIn', 'GtfsImportOut']

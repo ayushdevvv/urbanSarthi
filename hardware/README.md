@@ -8,4 +8,4 @@
 
 The project includes Let's Encrypt ISRG Root X1/X2 trust anchors to verify Caddy TLS. If you replace Caddy/Let's Encrypt with another certificate provider, replace the PEM bundle in the generated `secrets.h` with that provider's trusted root certificate(s).
 
-Hardware pin defaults are documented in `docs/WIFI_DEVICE_PROVISIONING.md`. Check them against the exact ESP32 board before powering the sensor modules.
+Hardware pin defaults are set at the top of each sketch. Check them against the exact ESP32 board before powering the sensor modules.

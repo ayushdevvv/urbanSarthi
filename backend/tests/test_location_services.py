@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from app.api import aqi as aqi_api
-from app.api import transit as transit_api
 from app.services import routing as routing_service
 
 
@@ -48,7 +47,9 @@ def test_nearby_transit_returns_stops_and_mapped_routes(client, monkeypatch):
         if "relation(around" in query:
             return FakeResponse({"elements": [{"type": "relation", "id": 555, "tags": {"type": "route", "route": "subway", "name": "Metro Line A", "ref": "A"}}]})
         return FakeResponse({"elements": [{"type": "node", "id": 123, "lat": 28.61, "lon": 77.21, "tags": {"name": "Central Station", "railway": "station", "station": "subway"}}]})
-    monkeypatch.setattr(transit_api.httpx, "post", fake_post)
+    from app.services import osm_lookup
+    monkeypatch.setattr(osm_lookup, "_cache", {})
+    monkeypatch.setattr(osm_lookup.httpx, "post", fake_post)
     response = client.get("/api/v1/transit/nearby?latitude=28.6&longitude=77.2&radius_m=4000")
     assert response.status_code == 200
     payload = response.json()
@@ -164,3 +165,35 @@ def test_route_sorting_does_not_treat_missing_pollution_as_zero():
     ]
     cleanest = routing_service._sort_route_options(routes, "cleanest")
     assert cleanest[0]["pollution_score"] == 55
+
+
+def test_nearby_places_query_is_valid_overpass(client, monkeypatch):
+    """The old query used round brackets for the tag filter, so it never matched anything."""
+    from app.services import osm_lookup
+    seen = []
+
+    def fake_post(url, data=None, **kwargs):
+        seen.append(data["data"])
+        return FakeResponse({"elements": [{"type": "node", "id": 1, "lat": 26.85, "lon": 80.95, "tags": {"amenity": "hospital", "name": "Civil Hospital"}}, {"type": "node", "id": 2, "lat": 26.85, "lon": 80.95, "tags": {"amenity": "restaurant"}}]})
+
+    monkeypatch.setattr(osm_lookup, "_cache", {})
+    monkeypatch.setattr(osm_lookup.httpx, "post", fake_post)
+    body = client.get("/api/v1/routing/nearby-places?latitude=26.85&longitude=80.95").json()
+    assert '["amenity"~"' in seen[0] and '("amenity"' not in seen[0]
+    assert [place["name"] for place in body["places"]] == ["Civil Hospital"]
+
+
+def test_one_slow_map_server_does_not_block_the_answer(monkeypatch):
+    import time
+    from app.services import osm_lookup
+
+    def fake_post(url, **kwargs):
+        if url == osm_lookup.OVERPASS_SERVERS[0]:
+            time.sleep(2)
+        return FakeResponse({"elements": [{"id": 1}]})
+
+    monkeypatch.setattr(osm_lookup, "_cache", {})
+    monkeypatch.setattr(osm_lookup.httpx, "post", fake_post)
+    started = time.monotonic()
+    assert osm_lookup.overpass_elements("q", "key") == [{"id": 1}]
+    assert time.monotonic() - started < 1

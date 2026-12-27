@@ -15,10 +15,12 @@ class RoutePlanIn(BaseModel):
     destination_longitude: float = Field(ge=-180, le=180)
     origin_label: str | None = Field(default=None, max_length=180)
     destination_label: str | None = Field(default=None, max_length=180)
-    preference: Literal["fastest", "cleanest", "balanced"] = "balanced"
+    preference: Literal["fastest", "shortest", "cleanest", "balanced"] = "balanced"
     modes: list[Literal["driving", "walking", "transit", "cycling"]] = Field(default_factory=lambda: ["driving", "transit", "walking"], max_length=4)
     departure_at: datetime | None = None
     journey_profile: Literal["general", "school_bus", "ambulance", "pedestrian", "delivery_fleet"] = "general"
+    # Looking at a route no longer stores a trip. The app saves one only when the person asks.
+    save_trip: bool = False
 
     @model_validator(mode="after")
     def distinct_points(self):
@@ -29,7 +31,7 @@ class RoutePlanIn(BaseModel):
         return self
 
 class RouteOptionOut(ORMModel):
-    id: int | None = None
+    id: int | str | None = None
     label: str
     mode: str
     preference_rank: str | None = None
@@ -56,6 +58,24 @@ class RoutePlanOut(BaseModel):
     journey_profile: str = "general"
     decision_intelligence: dict[str, Any] = Field(default_factory=dict)
 
+class TripSaveIn(BaseModel):
+    """The one route a person chose to keep."""
+    origin_label: str = Field(min_length=1, max_length=180)
+    destination_label: str = Field(min_length=1, max_length=180)
+    origin_latitude: float = Field(ge=-90, le=90)
+    origin_longitude: float = Field(ge=-180, le=180)
+    destination_latitude: float = Field(ge=-90, le=90)
+    destination_longitude: float = Field(ge=-180, le=180)
+    preference: Literal["fastest", "shortest", "cleanest", "balanced"] = "balanced"
+    route_label: str = Field(default="Saved route", max_length=100)
+    mode: Literal["driving", "walking", "transit", "cycling"] = "driving"
+    distance_meters: float = Field(gt=0, le=5_000_000)
+    duration_seconds: int = Field(gt=0, le=864_000)
+    estimated_co2_grams: float | None = Field(default=None, ge=0, le=10_000_000)
+    estimated_aqi: float | None = Field(default=None, ge=0, le=2000)
+    provider: str = Field(default="unknown", max_length=80)
+
+
 class TripOut(ORMModel):
     id: int
     public_id: str
@@ -72,4 +92,5 @@ class TripOut(ORMModel):
     completed_at: datetime | None
     distance_meters: float | None
     duration_seconds: int | None
+    actual_metrics: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime

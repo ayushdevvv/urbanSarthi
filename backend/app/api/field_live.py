@@ -35,15 +35,67 @@ async def receive(request: Request, x_device_id: str = Header(), x_ingestion_key
     db.execute(text('INSERT INTO field_live (device_id, received_at, payload) VALUES (:d,:t,:p)'),dict(d=x_device_id,t=now,p=encoded)); db.commit()
     return {'accepted':True,'device_id':x_device_id,'received_at':now}
 
+# What the sensors on the node can really measure. Anything outside is a fault, not a reading.
+LIMITS = {'pm25_ug_m3': (0, 1000), 'pm10_ug_m3': (0, 1000), 'temperature_c': (-20, 65), 'humidity_percent': (0, 100), 'humidity_pct': (0, 100), 'pm1_ug_m3': (0, 1000), 'pm4_ug_m3': (0, 1000)}
+ONLINE_SECONDS = 30
+
+def _flags(reading: dict) -> list[str]:
+    """Names of fields whose value the hardware cannot produce."""
+    return [name for name, (low, high) in LIMITS.items() if isinstance(reading.get(name), (int, float)) and not low <= reading[name] <= high]
+
+def _row(device_id, received_at, payload):
+    reading = json.loads(payload)
+    return dict(device_id=device_id, received_at=received_at, reading=reading, out_of_range=_flags(reading))
+
+def _seconds_since(stamp: str) -> float:
+    return (datetime.now(timezone.utc) - datetime.fromisoformat(stamp)).total_seconds()
+
 @router.get('/latest')
 def latest(db=Depends(get_db)):
     rows=db.execute(text('SELECT f.device_id,f.received_at,f.payload FROM field_live f JOIN (SELECT device_id,MAX(id) AS id FROM field_live GROUP BY device_id) x ON f.id=x.id ORDER BY f.id DESC')).all()
-    return {'devices':[dict(device_id=r[0],received_at=r[1],reading=json.loads(r[2])) for r in rows]}
+    devices=[]
+    for r in rows:
+        item=_row(*r); item['online']=_seconds_since(r[1])<=ONLINE_SECONDS
+        if item['reading'].get('latitude') is None:
+            # The antenna loses its fix indoors, so show where the device last knew it was.
+            fix=db.execute(text("SELECT received_at,payload FROM field_live WHERE device_id=:d AND payload LIKE '%\"gps_fix\": true%' AND payload LIKE '%\"latitude\"%' ORDER BY id DESC LIMIT 1"),{'d':r[0]}).first()
+            if fix:
+                data=json.loads(fix[1])
+                if data.get('latitude') is not None: item['last_position']={'latitude':data['latitude'],'longitude':data['longitude'],'at':fix[0]}
+        devices.append(item)
+    return {'devices':devices}
+
+@router.get('/replay')
+def replay(limit: int = 400, db=Depends(get_db)):
+    """The best recent recording, for showing the network while the device is switched off.
+
+    A gap of more than ten minutes starts a new recording. Drives with GPS are preferred,
+    then longer ones. Everything here was sent by the real device.
+    """
+    rows=db.execute(text('SELECT device_id,received_at,payload FROM field_live ORDER BY id DESC LIMIT 20000')).all()
+    by_device={}
+    for r in reversed(rows): by_device.setdefault(r[0],[]).append(r)
+    sessions=[]
+    for readings in by_device.values():
+        current=[]
+        for r in readings:
+            if current and (datetime.fromisoformat(r[1])-datetime.fromisoformat(current[-1][1])).total_seconds()>600:
+                sessions.append(current); current=[]
+            current.append(r)
+        if current: sessions.append(current)
+    def usable(session): return [item for item in (_row(*r) for r in session) if not item['out_of_range'] and item['reading'].get('pm25_ug_m3') is not None]
+    sessions=[u for u in (usable(x) for x in sessions if len(x)>=10) if len(u)>=10]
+    if not sessions: return {'available':False,'readings':[],'message':'No recording of ten or more readings has been stored yet.'}
+    located=lambda x: sum(1 for item in x if item['reading'].get('latitude') is not None)
+    best=max(sessions,key=lambda x:(located(x)>=10,min(len(x),limit),x[-1]['received_at']))
+    step=max(1,len(best)//max(1,min(limit,1000)))
+    picked=best[::step]
+    return {'available':True,'device_id':best[0]['device_id'],'started_at':best[0]['received_at'],'ended_at':best[-1]['received_at'],'total_readings':len(best),'has_gps':located(best)>=2,'readings':picked}
 
 @router.get('/history')
 def history(db=Depends(get_db)):
     rows=db.execute(text('SELECT device_id,received_at,payload FROM field_live ORDER BY id DESC LIMIT 100')).all()
-    return {'readings':[dict(device_id=r[0],received_at=r[1],reading=json.loads(r[2])) for r in rows]}
+    return {'readings':[_row(*r) for r in rows]}
 
 @router.get('/overview')
 def overview(hours: int = 24, db=Depends(get_db)):

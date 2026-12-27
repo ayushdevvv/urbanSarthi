@@ -19,7 +19,7 @@ const ago = (value) => {
   const minutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60000));
   return minutes < 1 ? 'Just now' : minutes < 60 ? `${minutes} min ago` : minutes < 1440 ? `${Math.floor(minutes / 60)} hr ago` : `${Math.floor(minutes / 1440)} days ago`;
 };
-const timestamp = (value) => value ? new Date(value).toLocaleString() : '—';
+const timestamp = (value) => value ? new Date(value).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—';
 const vehicleLabel = (value) => ({ bus: 'City bus', school_bus: 'School bus', ambulance: 'Ambulance', municipal: 'Municipal vehicle', fleet: 'Fleet vehicle', test_vehicle: 'Prototype vehicle' }[value] || value || 'Vehicle');
 const vehicleIcon = (value) => value === 'ambulance' ? Siren : value === 'school_bus' ? School : value === 'municipal' ? Truck : RadioTower;
 const tabItems = [
@@ -221,7 +221,7 @@ export default function IotNetworkPage() {
   const firmwareUrl = '/esp32_mobile_node.ino';
   const apiEndpoint = `${API_BASE_URL}${ROOT}/telemetry/batch`;
   return <main className="monitor-page mobile-intelligence-page">
-    <PageIntro eyebrow="FIELD NETWORK / MOBILE ENVIRONMENTAL INTELLIGENCE" title="Mobile sensor network" description="Turn moving vehicles into a distributed air-quality sensing layer. Inspect fleet telemetry, discover local hotspots, close monitoring gaps and convert repeated evidence into operational tasks." action={<button className="monitor-button" onClick={refresh} disabled={loading}><RefreshCw size={14} className={loading ? 'monitor-spin' : ''}/>{loading ? 'Refreshing' : 'Refresh intelligence'}</button>} />
+    <PageIntro eyebrow="FIELD NETWORK / MOBILE ENVIRONMENTAL INTELLIGENCE" title="Device setup" description="Register sensor nodes, check their connection and see what they have covered." action={<button className="monitor-button" onClick={refresh} disabled={loading}><RefreshCw size={14} className={loading ? 'monitor-spin' : ''}/>{loading ? 'Refreshing' : 'Refresh intelligence'}</button>} />
 
     {refreshError && <div className="monitor-alert mobile-api-alert"><AlertTriangle size={15}/><span>{refreshError}</span></div>}
 

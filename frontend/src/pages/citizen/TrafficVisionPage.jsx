@@ -4,6 +4,7 @@ import {
   CircleHelp, Clock3, Cpu, FileVideo, Gauge, LoaderCircle, ScanLine, ShieldCheck, SlidersHorizontal, Video, XCircle,
 } from 'lucide-react';
 import { quickTraffic } from '../../services/quickTraffic.js';
+import { formatDateTime } from '../../utils/format.js';
 import { api } from '../../services/api/client.js';
 import { useApp } from '../../context/AppContext.jsx';
 import { Link } from 'react-router-dom';
@@ -169,60 +170,59 @@ export default function TrafficVisionPage() {
     if (!report) return;
     const payload = { project: 'UrbanSaarthi Traffic Lab', generated_at: new Date().toISOString(), evidence: compactReport(report), note: 'Vehicle detections from the uploaded source. Object counts are not calibrated queue length or speed measurements.' };
     const href = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
-    const link = document.createElement('a'); link.href = href; link.download = `urbansarthi-traffic-report-${Date.now()}.json`; link.click(); URL.revokeObjectURL(href);
+    const link = document.createElement('a'); link.href = href; link.download = `urbansaarthi-traffic-report-${Date.now()}.json`; link.click(); URL.revokeObjectURL(href);
   }
 
   return <main className="ul-lab ul-readable-lab">
     <header className="ul-page-head">
       <div>
-        <div className="ul-overline"><span className="ul-orbit"/> URBANSARTHI / TRAFFIC WORKSPACE</div>
+        
         <h1>Traffic Lab</h1>
-        <p>Review vehicles and road activity from a junction video or image. Use the results to support traffic decisions.</p>
+        <p>Count cars, two-wheelers, buses and trucks in your own road photo or video.</p>
       </div>
-      <div className="ul-head-status"><span className="ul-status-dot ready"/><div><b>Traffic analysis</b><small>Upload a road clip or image to begin</small></div></div>
     </header>
 
 
     <div className="ul-observation-grid">
       <section className="ul-panel ul-input-panel">
-        <div className="ul-panel-head"><div><span className="ul-panel-kicker">ADD ROAD FOOTAGE</span><h3>Road footage</h3></div><span className="ul-live-tag"><i/> PRIVATE UPLOAD</span></div>
-        <div className="ul-tabs"><button className={mode === 'video' ? 'active' : ''} disabled={busy} onClick={() => switchMode('video')}><FileVideo size={15}/> Video clip</button><button className={mode === 'image' ? 'active' : ''} disabled={busy} onClick={() => switchMode('image')}><ScanLine size={15}/> Single frame</button></div>
+        <div className="ul-panel-head"><div><h3>Your photo or video</h3></div><small className="us-muted">Files are analysed and not stored</small></div>
+        <div className="ul-tabs"><button className={mode === 'video' ? 'active' : ''} disabled={busy} onClick={() => switchMode('video')}><FileVideo size={15}/> Video</button><button className={mode === 'image' ? 'active' : ''} disabled={busy} onClick={() => switchMode('image')}><ScanLine size={15}/> Photo</button></div>
         <div className={`ul-dropzone ${file ? 'has-file' : ''}`} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); pickFile(event.dataTransfer.files?.[0]); }}>
           {file && previewUrl ? <div className="ul-preview-media">
             {mode === 'video' ? <video src={previewUrl} controls muted playsInline /> : <img src={previewUrl} alt="Selected road scene" />}
             <button className="ul-remove-file" disabled={busy} onClick={() => { setFile(null); if (report) setReportRestored(true); setPreviewUrl((old) => { if (old) URL.revokeObjectURL(old); return ''; }); }} aria-label="Remove uploaded file"><XCircle size={17}/></button>
             <div className="ul-file-meta"><b>{file.name}</b><span>{(file.size / (1024 * 1024)).toFixed(1)} MB</span></div>
-          </div> : <><div className="ul-upload-icon"><Video size={25}/></div><b>Drop your {mode === 'video' ? 'traffic clip' : 'road image'} here</b><p>{mode === 'video' ? 'MP4, MOV, AVI, MKV or WebM · up to 150 MB · 10 minutes max' : 'JPG, PNG or WebP · up to 8 MB'}</p><button className="ul-secondary-button" onClick={() => fileInput.current?.click()}>Browse files <ArrowUpRight size={14}/></button></>}
+          </div> : <><div className="ul-upload-icon"><Video size={25}/></div><b>Choose a {mode === 'video' ? 'road video' : 'road photo'}</b><p>{mode === 'video' ? 'MP4, MOV, AVI, MKV or WebM · up to 150 MB · 10 minutes max' : 'JPG, PNG or WebP · up to 8 MB'}</p><button className="ul-secondary-button" onClick={() => fileInput.current?.click()}>Browse files <ArrowUpRight size={14}/></button></>}
           <input ref={fileInput} type="file" accept={mode === 'video' ? ACCEPTED_VIDEO : ACCEPTED_IMAGE} onChange={(event) => { pickFile(event.target.files?.[0]); event.target.value = ''; }} hidden />
         </div>
         <div className="ul-controls-grid">
-          <label className="ul-control"><span>Detection sensitivity <b>{Math.round(confidence * 100)}%</b></span><input type="range" min="0.1" max="0.8" step="0.05" value={confidence} onChange={(event) => setConfidence(Number(event.target.value))}/><small>Raise to reduce low-confidence boxes.</small></label>
-          {mode === 'video' ? <label className="ul-control"><span>Frame interval</span><select value={sampleEvery} onChange={(event) => setSampleEvery(event.target.value)}><option value="quick">Quick scan (recommended)</option><option value="1">Every 1 second</option><option value="2">Every 2 seconds</option><option value="3">Every 3 seconds</option><option value="5">Every 5 seconds</option></select><small>Quick scan sends a single real frame; full tracking may take longer.</small></label> : <div className="ul-control ul-image-note"><span><ShieldCheck size={15}/> Private processing</span><small>Only the selected image is used to prepare this report.</small></div>}
+          <label className="ul-control"><span>Minimum confidence <b>{Math.round(confidence * 100)}%</b></span><input type="range" min="0.1" max="0.8" step="0.05" value={confidence} onChange={(event) => setConfidence(Number(event.target.value))}/><small>Raise it if the count includes things that are not vehicles.</small></label>
+          {mode === 'video' ? <label className="ul-control"><span>How closely to look</span><select value={sampleEvery} onChange={(event) => setSampleEvery(event.target.value)}><option value="quick">Quick scan (recommended)</option><option value="1">Every 1 second</option><option value="2">Every 2 seconds</option><option value="3">Every 3 seconds</option><option value="5">Every 5 seconds</option></select><small>Quick scan checks up to three frames. Tracking every vehicle takes longer.</small></label> : <div className="ul-control ul-image-note"><span><ShieldCheck size={15}/> Private processing</span><small>Only the selected image is used to prepare this report.</small></div>}
         </div>
         {mode === 'video' && <details className="ul-calibration-details">
-          <summary><SlidersHorizontal size={14}/> Advanced road-zone settings <span>OPTIONAL ADVANCED SETTINGS</span></summary>
+          <summary><SlidersHorizontal size={14}/> Advanced: count each approach separately</summary>
           <p>Define normalized polygons (x/y from 0 to 1) on the camera frame. Use exactly four IDs to unlock approach-level timing: <code>north_south_through</code>, <code>east_west_through</code>, <code>north_south_turn</code>, <code>east_west_turn</code>. Detection centres inside each polygon are counted by approach. Adjust every polygon to your footage; the example is not pre-calibrated.</p>
           <textarea rows={7} value={approachRoisJson} onChange={(event) => setApproachRoisJson(event.target.value)} placeholder={'[\n  {"id":"north_south_through","name":"North / south through","polygon":[[0.35,0.02],[0.65,0.02],[0.65,0.42],[0.35,0.42]]},\n  {"id":"east_west_through","name":"East / west through","polygon":[[0.02,0.42],[0.42,0.42],[0.42,0.68],[0.02,0.68]]},\n  {"id":"north_south_turn","name":"North / south turn","polygon":[[0.35,0.68],[0.65,0.68],[0.65,0.98],[0.35,0.98]]},\n  {"id":"east_west_turn","name":"East / west turn","polygon":[[0.58,0.42],[0.98,0.42],[0.98,0.68],[0.58,0.68]]}\n]'} />
           <label className="ul-distance-assumption"><span>Monitored corridor distance per counted vehicle</span><input type="number" min="0.001" max="100" step="0.1" value={segmentDistanceKm} onChange={(event) => setSegmentDistanceKm(event.target.value)}/><small>Operator assumption in km. Used only for the preliminary emissions estimate.</small></label>
         </details>}
         {error && <div className="ul-inline-error"><AlertTriangle size={15}/><span>{error}</span></div>}
         <button className="ul-primary-button ul-analyze-button" onClick={analyzeScene} disabled={!file || busy}>
-          {busy ? <><LoaderCircle size={16} className="ul-spin"/> Analyzing footage…</> : <><ScanLine size={16}/> Analyze footage <ArrowUpRight size={16}/></>}
+          {busy ? <><LoaderCircle size={16} className="ul-spin"/> Counting vehicles…</> : <><ScanLine size={16}/> Count vehicles</>}
         </button>
         
       </section>
 
       <section className="ul-panel ul-evidence-panel">
-        <div className="ul-panel-head"><div><span className="ul-panel-kicker">SCENE OUTPUT</span><h3>Scene report</h3></div>{report && <button className="ul-text-button" onClick={downloadReport}><ArrowDownToLine size={14}/> Download report</button>}</div>
-        {busy && <InlineLoadingIndicator compact label="Analysing your footage" className="ul-analysis-progress"/>}
-        {!visibleReport ? <div className="ul-empty-evidence"><div className="ul-scan-illustration"><span/><span/><span/><i/></div><b>Waiting for source evidence</b><p>Upload a clip or image and analyze it to create a report tied to your road footage.</p><div className="ul-empty-track"><span>01 Capture</span><i/><span>02 Detect</span><i/><span>03 Verify</span></div></div> : <>
+        <div className="ul-panel-head"><div><h3>What we counted</h3></div>{report && <button className="ul-text-button" onClick={downloadReport}><ArrowDownToLine size={14}/> Download report</button>}</div>
+        {busy && <InlineLoadingIndicator compact label="Counting vehicles in your file" className="ul-analysis-progress"/>}
+        {!visibleReport ? <div className="ul-empty-evidence"><div className="ul-scan-illustration"><span/><span/><span/><i/></div><b>Nothing counted yet</b><p>Results appear here after you choose a file and press Count vehicles.</p></div> : <>
           <div className="ul-report-status"><span><CheckCircle2 size={16}/></span><div><b>{previewReport ? 'Scene estimate' : reportRestored ? 'Last analysis' : 'Analysis complete'}</b><small>Traffic analysis · {visibleReport.source_filename || file?.name}</small></div><em>REPORT</em></div>
-          {!previewReport && reportRestored && <div className="ul-saved-report-note">Saved on this device · {reportSavedAt ? new Date(reportSavedAt).toLocaleString() : 'Earlier'}</div>}
+          {!previewReport && reportRestored && <div className="ul-saved-report-note">Saved on this device · {reportSavedAt ? formatDateTime(reportSavedAt) : 'Earlier'}</div>}
           <div className="ul-metric-grid">
-            <div className="ul-metric-card"><span>{visibleReport.tracking_ids_available ? 'Tracked vehicles' : visibleReport.mode === 'video' ? 'Peak vehicles' : 'Vehicles detected'}</span><strong>{vehicleTotal}</strong><small>{visibleReport.tracking_ids_available ? 'Unique IDs across analysed frames' : visibleReport.mode === 'video' ? 'IDs not returned by tracker' : 'From this frame only'}</small></div>
-            <div className="ul-metric-card"><span>Peak in frame</span><strong>{visibleReport.peak_vehicles_in_frame ?? visibleReport.total_vehicles ?? 0}</strong><small>Highest concurrent count</small></div>
+            <div className="ul-metric-card"><span>{visibleReport.tracking_ids_available ? 'Tracked vehicles' : visibleReport.mode === 'video' ? 'Peak vehicles' : 'Vehicles detected'}</span><strong>{vehicleTotal}</strong><small>{visibleReport.tracking_ids_available ? 'Each vehicle counted once' : visibleReport.mode === 'video' ? 'In the busiest frame' : 'In this photo'}</small></div>
+            <div className="ul-metric-card"><span>Peak in frame</span><strong>{visibleReport.peak_vehicles_in_frame ?? visibleReport.total_vehicles ?? 0}</strong><small>Most vehicles seen at once</small></div>
             <div className="ul-metric-card"><span>Mean per frame</span><strong>{visibleReport.mean_vehicles_per_sampled_frame ?? visibleReport.total_vehicles ?? 0}</strong><small>{visibleReport.video?.sampled_frames ?? 1} frames analysed</small></div>
-            <div className="ul-metric-card"><span>Scene density</span><strong className={`ul-density-${String(visibleReport.congestion_estimate || 'unknown').toLowerCase()}`}>{visibleReport.congestion_estimate || '—'}</strong><small>Count-based heuristic only</small></div>
+            <div className="ul-metric-card"><span>Scene density</span><strong className={`ul-density-${String(visibleReport.congestion_estimate || 'unknown').toLowerCase()}`}>{visibleReport.congestion_estimate || '—'}</strong><small>Judged from the count only</small></div>
           </div>
           <div className="ul-class-counts">{countEntries.map(([key, label]) => {
             const max = Math.max(1, ...countEntries.map(([className]) => Number(visibleReport.counts?.[className] || 0)));
@@ -238,13 +238,11 @@ export default function TrafficVisionPage() {
 
     <section className="ul-agent-handoff">
       <div className="ul-agent-handoff-copy">
-        <span className="ul-panel-kicker">02 / AUTONOMOUS DECISION SUPPORT</span>
-        <h2>Evidence captured. Let TrafficSaarthi work.</h2>
-        <p>Your latest road analysis can be reviewed by the operations assistant. It can estimate corridor emissions, prepare signal timings and run a 60-minute forecast for operator review.</p>
+                <h2>Next: turn the count into a signal plan</h2>
+        <p>Traffic Agent takes this count, drafts signal timings, estimates emissions and runs a 60-minute forecast. A person approves or rejects the draft.</p>
         <div className="ul-handoff-points"><span>Evidence inspection</span><span>Signal-plan drafting</span><span>60-minute forecast</span><span>Human approval</span></div>
       </div>
-      {handoff && report && !busy ? <Link className="ul-agent-handoff-button" to="/authority/traffic-agent" state={{ evidence: compactReport(report), savedAt: reportSavedAt }}>Analyse {vehicleTotal} detected vehicles with agent <ArrowUpRight size={17}/></Link> : <span>Complete a successful detection to send evidence.</span>}
+      {handoff && report && !busy ? <Link className="ul-agent-handoff-button" to="/authority/traffic-agent" state={{ evidence: compactReport(report), savedAt: reportSavedAt }}>Send {vehicleTotal} vehicles to Traffic Agent <ArrowUpRight size={17}/></Link> : <span>Count vehicles first.</span>}
     </section>
-    <footer className="ul-lab-footer"><div><ShieldCheck size={14}/><span>Road evidence</span><i/> <span>Operator-reviewed decisions</span></div><span>URBANSARTHI · TRAFFIC INTELLIGENCE</span></footer>
   </main>;
 }

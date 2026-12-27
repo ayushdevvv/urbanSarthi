@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import uuid
 import httpx
 from fastapi import Query
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -7,29 +8,68 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.dependencies import get_current_user, get_optional_user
 from app.models import RouteOption, Trip, User
-from app.schemas import RoutePlanIn, RoutePlanOut, TripOut
+from app.schemas import RoutePlanIn, RoutePlanOut, TripOut, TripSaveIn
 from app.services.common import audit
-from app.services.routing import build_routes
+from app.services.osm_lookup import area_key, overpass_elements
+from app.services.rate_limit import limit_requests
+from app.services.routing import _route_co2_estimate, build_routes
 
 router = APIRouter(tags=["Citizen mobility"])
 
 
 @router.post("/routing/plan", response_model=RoutePlanOut)
 def plan_route(payload: RoutePlanIn, db: Session = Depends(get_db), user: User | None = Depends(get_optional_user)):
-    result = build_routes(db, payload, user.id if user else None)
+    result = build_routes(db, payload, user.id if user and payload.save_trip else None)
     return result
+
+
+def _photon(q: str, limit: int, latitude: float | None = None, longitude: float | None = None) -> list[dict]:
+    params: dict = {"q": q, "limit": limit, "lang": "en", "bbox": "68.0,6.5,97.5,35.7"}
+    if latitude is not None and longitude is not None:
+        params.update(lat=latitude, lon=longitude)
+    response = httpx.get("https://photon.komoot.io/api/", params=params, headers={"User-Agent": "UrbanSaarthi/1.0 (location search)"}, timeout=5.0)
+    response.raise_for_status()
+    results = []
+    for feature in response.json().get("features") or []:
+        props, point = feature.get("properties") or {}, (feature.get("geometry") or {}).get("coordinates") or []
+        if len(point) < 2 or props.get("countrycode", "IN") != "IN":
+            continue
+        parts = [props.get("name") or props.get("street"), props.get("district") or props.get("locality"), props.get("city") or props.get("county"), props.get("state")]
+        label = ", ".join(dict.fromkeys(part for part in parts if part))
+        if label:
+            results.append({"label": label, "latitude": float(point[1]), "longitude": float(point[0]), "type": props.get("osm_value"), "category": props.get("osm_key"), "place_id": props.get("osm_id")})
+    return results
+
+
+def _nominatim(q: str, limit: int) -> list[dict]:
+    response = httpx.get("https://nominatim.openstreetmap.org/search", params={"q": q, "format": "jsonv2", "addressdetails": 1, "limit": limit, "countrycodes": "in"}, headers={"User-Agent": "UrbanSaarthi/1.0 (location search)"}, timeout=6.0)
+    response.raise_for_status()
+    return [{"label": item.get("display_name", q), "latitude": float(item["lat"]), "longitude": float(item["lon"]), "type": item.get("type"), "category": item.get("category"), "place_id": item.get("place_id")} for item in response.json() if item.get("lat") and item.get("lon")]
 
 
 @router.get("/routing/geocode")
 def geocode_location(q: str = Query(min_length=2, max_length=180), limit: int = Query(default=5, ge=1, le=8)):
-    """Search for a place using OpenStreetMap's public geocoder."""
+    """Search for a place in India: OpenStreetMap's own geocoder first, Photon if that one is busy."""
+    failures = 0
+    for name, search in (("OpenStreetMap Nominatim", _nominatim), ("Photon / OpenStreetMap", _photon)):
+        try:
+            results = search(q, limit)
+            if results:
+                return {"results": results, "provider": name}
+        except (httpx.HTTPError, ValueError, TypeError, KeyError):
+            failures += 1
+    if failures == 2:
+        raise HTTPException(status_code=503, detail="Place search is not answering right now. Try again in a minute, or enter coordinates.")
+    return {"results": [], "provider": "OpenStreetMap"}
+
+
+@router.get("/routing/suggest")
+def suggest_locations(q: str = Query(min_length=2, max_length=180), limit: int = Query(default=6, ge=1, le=8), latitude: float | None = Query(default=None, ge=-90, le=90), longitude: float | None = Query(default=None, ge=-180, le=180)):
+    """Type-ahead place names. Photon is built for this; Nominatim's rules forbid it."""
     try:
-        response = httpx.get("https://nominatim.openstreetmap.org/search", params={"q": q, "format": "jsonv2", "addressdetails": 1, "limit": limit}, headers={"User-Agent": "UrbanSaarthi/1.0 (location search)"}, timeout=8.0)
-        response.raise_for_status()
-        payload = response.json()
-        return {"results": [{"label": item.get("display_name", q), "latitude": float(item["lat"]), "longitude": float(item["lon"]), "type": item.get("type"), "category": item.get("category"), "place_id": item.get("place_id")} for item in payload if item.get("lat") and item.get("lon")], "provider": "OpenStreetMap Nominatim"}
+        return {"results": _photon(q, limit, latitude, longitude), "provider": "Photon / OpenStreetMap"}
     except (httpx.HTTPError, ValueError, TypeError, KeyError) as exc:
-        raise HTTPException(status_code=503, detail="Place search is temporarily unavailable. Try a more specific place name or enter coordinates.") from exc
+        raise HTTPException(status_code=503, detail="Suggestions are not available right now.") from exc
 
 
 @router.get("/routing/reverse-geocode")
@@ -56,42 +96,72 @@ def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 def nearby_places(latitude: float = Query(ge=-90, le=90), longitude: float = Query(ge=-180, le=180), radius_m: int = Query(default=2500, ge=250, le=10000), kind: str = Query(default="all", pattern="^(all|food|health|sights|essentials)$", max_length=20)):
     """Find real mapped places around the selected location."""
     tag_filters = {
-        "all": '("amenity"~"restaurant|cafe|hospital|pharmacy|fuel|toilets|bank|atm|police|marketplace")',
-        "food": '("amenity"~"restaurant|cafe|fast_food")',
-        "health": '("amenity"~"hospital|clinic|pharmacy")',
-        "sights": '("tourism"~"attraction|museum|viewpoint|monument")',
-        "essentials": '("amenity"~"fuel|toilets|bank|atm|police|marketplace")',
+        "all": '["amenity"~"restaurant|cafe|hospital|pharmacy|fuel|toilets|bank|atm|police|marketplace"]',
+        "food": '["amenity"~"restaurant|cafe|fast_food"]',
+        "health": '["amenity"~"hospital|clinic|pharmacy"]',
+        "sights": '["tourism"~"attraction|museum|viewpoint|monument"]',
+        "essentials": '["amenity"~"fuel|toilets|bank|atm|police|marketplace"]',
     }
     filter_text = tag_filters[kind]
-    query = f"[out:json][timeout:12];(node(around:{radius_m},{latitude},{longitude}){filter_text};way(around:{radius_m},{latitude},{longitude}){filter_text};);out center tags 60;"
-    for endpoint in ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"):
-        try:
-            response = httpx.post(endpoint, data={"data": query}, headers={"User-Agent": "UrbanSaarthi/1.0 (nearby places)"}, timeout=13.0)
-            response.raise_for_status()
-            elements = response.json().get("elements", [])
-            items = []
-            for element in elements:
-                tags = element.get("tags") or {}
-                center = element.get("center") or {}
-                lat = element.get("lat", center.get("lat")); lon = element.get("lon", center.get("lon"))
-                if lat is None or lon is None: continue
-                name = tags.get("name") or tags.get("brand") or tags.get("amenity") or tags.get("tourism") or "Nearby place"
-                category = tags.get("amenity") or tags.get("tourism") or tags.get("shop") or "place"
-                items.append({"id": f"osm-{element.get('type')}-{element.get('id')}", "name": name, "category": category, "latitude": float(lat), "longitude": float(lon), "operator": tags.get("operator"), "opening_hours": tags.get("opening_hours"), "distance_meters": round(_haversine_km(latitude, longitude, float(lat), float(lon))*1000), "source": "OpenStreetMap"})
-            items.sort(key=lambda item: item["distance_meters"])
-            # An empty response from one public Overpass instance does not mean
-            # the area has no mapped amenities; try the next instance first.
-            if items:
-                return {"places": items[:60], "count": len(items[:60]), "radius_m": radius_m, "provider": "OpenStreetMap", "generated_at": datetime.now(timezone.utc).isoformat()}
-        except (httpx.HTTPError, ValueError, TypeError):
+    query = f"[out:json][timeout:9];(node(around:{radius_m},{latitude},{longitude}){filter_text};way(around:{radius_m},{latitude},{longitude}){filter_text};);out center tags 120;"
+    items = []
+    for element in overpass_elements(query, area_key(f"places-{kind}", latitude, longitude, radius_m), budget_seconds=10.0):
+        tags = element.get("tags") or {}
+        center = element.get("center") or {}
+        lat, lon = element.get("lat", center.get("lat")), element.get("lon", center.get("lon"))
+        name = tags.get("name") or tags.get("brand") or tags.get("operator")
+        category = str(tags.get("amenity") or tags.get("tourism") or "place").replace("_", " ")
+        if lat is None or lon is None:
             continue
-    return {"places": [], "count": 0, "radius_m": radius_m, "provider": "OpenStreetMap", "generated_at": datetime.now(timezone.utc).isoformat(), "message": "No mapped places were returned nearby. Try a wider search radius."}
+        if not name:
+            # A pharmacy with no name helps nobody; a public toilet or ATM still does.
+            if category not in {"toilets", "atm", "fuel", "police"}:
+                continue
+            name = {"toilets": "Public toilet", "atm": "ATM", "fuel": "Fuel station", "police": "Police post"}[category]
+        items.append({"id": f"osm-{element.get('type')}-{element.get('id')}", "name": name, "category": category, "latitude": float(lat), "longitude": float(lon), "operator": tags.get("operator"), "opening_hours": tags.get("opening_hours"), "distance_meters": round(_haversine_km(latitude, longitude, float(lat), float(lon)) * 1000), "source": "OpenStreetMap"})
+    items.sort(key=lambda item: item["distance_meters"])
+    answer = {"places": items[:60], "count": len(items[:60]), "radius_m": radius_m, "provider": "OpenStreetMap", "generated_at": datetime.now(timezone.utc).isoformat()}
+    if not items:
+        answer["message"] = "No mapped places came back for this area. The map service may be busy, so try again in a minute."
+    return answer
 
 
 @router.get("/trips", response_model=list[TripOut])
 def my_trips(db: Session = Depends(get_db), user: User = Depends(get_current_user), limit: int = 50, offset: int = 0):
     limit = max(1, min(limit, 100))
     return list(db.scalars(select(Trip).where(Trip.user_id == user.id).order_by(Trip.created_at.desc()).offset(offset).limit(limit)))
+
+
+@router.post("/trips", response_model=TripOut, status_code=201, dependencies=[Depends(limit_requests("save-trip", 30, 600))])
+def save_trip(payload: TripSaveIn, request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Save one chosen route. Saving the same planned journey again updates it instead of adding a copy."""
+    trip = db.scalar(select(Trip).where(
+        Trip.user_id == user.id, Trip.status == "planned",
+        Trip.origin_label == payload.origin_label, Trip.destination_label == payload.destination_label,
+    ).order_by(Trip.id.desc()))
+    if trip is None:
+        trip = Trip(public_id=str(uuid.uuid4()), user_id=user.id, status="planned", origin_label=payload.origin_label, destination_label=payload.destination_label)
+        db.add(trip)
+    for field in ("origin_latitude", "origin_longitude", "destination_latitude", "destination_longitude", "preference", "distance_meters", "duration_seconds"):
+        setattr(trip, field, getattr(payload, field))
+    metrics = {"mode": payload.mode, "route_label": payload.route_label, "estimated_co2_grams": payload.estimated_co2_grams, "estimated_aqi": payload.estimated_aqi, "provider": payload.provider}
+    # The saving compares walking or cycling with the same distance by petrol car.
+    if payload.mode in {"walking", "cycling"}:
+        metrics["co2_saved_vs_car_grams"] = _route_co2_estimate(payload.distance_meters, "driving")
+    trip.actual_metrics = metrics
+    db.commit()
+    db.refresh(trip)
+    return trip
+
+
+@router.delete("/trips/{trip_id}", status_code=204)
+def delete_trip(trip_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    trip = db.scalar(select(Trip).where(Trip.id == trip_id, Trip.user_id == user.id))
+    if not trip:
+        raise HTTPException(status_code=404, detail="Trip not found")
+    db.query(RouteOption).filter(RouteOption.trip_id == trip.id).delete()
+    db.delete(trip)
+    db.commit()
 
 
 @router.get("/trips/{trip_id}", response_model=TripOut)

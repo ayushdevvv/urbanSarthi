@@ -26,10 +26,10 @@ export async function quickTraffic(file, confidence) {
     for (const frame of frames) {
       const form = new FormData(); form.append('file', frame, 'frame.jpg');
       try { const result = await api.postForm(`/traffic-detection/analyze?confidence=${confidence}`, form, {timeoutMs: 18000}); if (result?.counts && result.model?.startsWith('YOLO')) reports.push(result); } catch { if (!reports.length) break; }
-      if (reports.length === 1) break; // first measured result, no long video inference
     }
     if (!reports.length) throw new Error('Frame detector unavailable. No vehicle counts could be verified.');
-    const best = reports[0];
-    return {...best, mode:'video', video:{duration_seconds:duration, sampled_frames:1, decoder:'browser frame extraction'}, peak_vehicles_in_frame:best.total_vehicles, mean_vehicles_per_sampled_frame:best.total_vehicles, tracking_ids_available:false, unique_count_method:'single sampled frame', congestion_note:'Quick scan of one actual video frame. Counts are concurrent vehicles, not total traffic flow; no tracking or approach calibration.'};
+    const best = reports.reduce((top, item) => (item.total_vehicles > top.total_vehicles ? item : top));
+    const mean = Math.round(reports.reduce((sum, item) => sum + item.total_vehicles, 0) / reports.length * 10) / 10;
+    return {...best, mode:'video', video:{duration_seconds:duration, sampled_frames:reports.length, decoder:'browser frame extraction'}, peak_vehicles_in_frame:best.total_vehicles, mean_vehicles_per_sampled_frame:mean, tracking_ids_available:false, unique_count_method:'separate sampled frames', congestion_note:'Quick scan of a few real frames. Counts are vehicles visible at one moment, not the total that passed.'};
   } finally { video.removeAttribute('src'); video.load(); URL.revokeObjectURL(url); }
 }

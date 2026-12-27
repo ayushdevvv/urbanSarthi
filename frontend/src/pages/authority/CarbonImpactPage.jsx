@@ -1,134 +1,55 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowDownRight, ArrowUpRight, CarFront, Download, Leaf, RefreshCw, Sparkles, Truck, Bus, Bike } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Download, Video } from 'lucide-react';
 import PageIntro from '../../components/shared/PageIntro.jsx';
-import InlineLoadingIndicator from '../../components/shared/InlineLoadingIndicator.jsx';
-import { api } from '../../services/api/client.js';
 import { useApp } from '../../context/AppContext.jsx';
 import { readLatestVisionEvidence } from '../../services/visionEvidence.js';
-import { saveLocalRecord } from '../../services/apiSnapshot.js';
-import './monitoring-pages.css';
+import { formatCo2, formatDateTime, formatNumber } from '../../utils/format.js';
 
-const VEHICLES = [
-  { key: 'car', label: 'Cars', icon: CarFront }, { key: 'motorbike', label: 'Motorcycles', icon: Bike },
-  { key: 'bus', label: 'Buses', icon: Bus }, { key: 'truck', label: 'Trucks', icon: Truck },
-  { key: 'bicycle', label: 'Bicycles', icon: Bike },
-];
-const fmt = (value, digits = 2) => value == null || !Number.isFinite(Number(value)) ? '—' : Number(value).toLocaleString(undefined, { maximumFractionDigits: digits });
-function readEvidence() { return readLatestVisionEvidence(); }
-const LOCAL_FACTORS = {
-  car: { label: 'Passenger car · petrol BS-VI proxy', fuel: 6.5 / 100 * 2296.35, nox: 0.06, pm: 0.005, co: 1 },
-  motorbike: { label: 'Two-wheeler · petrol BS-VI proxy', fuel: 2.5 / 100 * 2296.35, nox: 0.06, pm: 0.0045, co: 1 },
-  bus: { label: 'Bus · CNG BS-VI proxy', fuel: 25 / 100 * 2750, nox: 0.46, pm: 0.01, co: 4 },
-  truck: { label: 'Heavy-duty diesel · BS-VI proxy', fuel: 30 / 100 * 2637.07, nox: 0.4, pm: 0.01, co: 1.5 },
-  bicycle: { label: 'Bicycle · zero tailpipe emission', fuel: 0, nox: 0, pm: 0, co: 0 },
+// Grams per km. Fuel use × CO₂ per unit of fuel, with BS-VI limits for NOx and PM. Petrol 2,296 g/L, diesel 2,637 g/L, CNG 2,750 g/kg.
+const FACTORS = {
+  car: { label: 'Cars', co2: 149, nox: 0.06, pm: 0.005, basis: 'petrol, 6.5 L per 100 km' },
+  motorbike: { label: 'Two-wheelers', co2: 57, nox: 0.06, pm: 0.0045, basis: 'petrol, 2.5 L per 100 km' },
+  auto: { label: 'Auto-rickshaws', co2: 79, nox: 0.16, pm: 0.0025, basis: 'CNG, 35 km per kg' },
+  e_rickshaw: { label: 'E-rickshaws', co2: 0, nox: 0, pm: 0, basis: 'electric, nothing from the vehicle itself' },
+  bus: { label: 'Buses', co2: 688, nox: 0.46, pm: 0.01, basis: 'CNG, 25 kg per 100 km' },
+  truck: { label: 'Trucks', co2: 791, nox: 0.4, pm: 0.01, basis: 'diesel, 30 L per 100 km' },
+  bicycle: { label: 'Bicycles', co2: 0, nox: 0, pm: 0, basis: 'none' },
 };
-function estimateLocally(counts, distance) {
-  const numericCounts = Object.fromEntries(Object.entries(counts).map(([key, value]) => [key, Math.max(0, Math.min(100000, Math.floor(Number(value) || 0)))]));
-  const segmentDistance = Math.max(0.001, Math.min(100, Number(distance) || 0.5));
-  const totals = { co2_g: 0, nox_g: 0, pm_g: 0, co_g: 0 };
-  const byClass = {};
-  Object.entries(numericCounts).forEach(([key, count]) => {
-    const factor = LOCAL_FACTORS[key];
-    if (!factor) return;
-    const vehicleKm = count * segmentDistance;
-    const item = { vehicle_km: vehicleKm, co2_g: vehicleKm * factor.fuel, nox_g: vehicleKm * factor.nox, pm_g: vehicleKm * factor.pm, co_g: vehicleKm * factor.co, profile: factor.label };
-    byClass[key] = Object.fromEntries(Object.entries(item).map(([field, value]) => [field, typeof value === 'number' ? Number(value.toFixed(4)) : value]));
-    Object.keys(totals).forEach((metric) => { totals[metric] += item[metric]; });
-  });
-  return {
-    factor_version: 'india-bsvi-indicative-v1',
-    totals: Object.fromEntries(Object.entries(totals).map(([key, value]) => [key, Number(value.toFixed(4))])),
-    vehicle_km: Number(Object.values(byClass).reduce((sum, item) => sum + item.vehicle_km, 0).toFixed(4)),
-    by_class: byClass, vehicle_counts: numericCounts, segment_distance_km: segmentDistance,
-    source_quality: 'estimated_from_video_counts_and_operator_distance_assumption',
-    method: 'Local calculation using the same documented factor table as the platform API.',
-    calculation_source: 'Emissions estimate',
-    assumptions: ['Indicative BS-VI factors and project fuel-use assumptions; actual emissions vary by vehicle, maintenance, fuel, speed and load.', 'Tailpipe estimates exclude brake, tyre and road dust, cold starts and atmospheric chemistry.', 'These totals are not ambient AQI readings or a complete emissions inventory.'],
-  };
-}
-function CarbonBar({ label, value, max, unit = 'g' }) { const pct = max > 0 ? Math.max(0, Math.min(100, Number(value || 0) / max * 100)) : 0; return <div className="carbon-bar-row"><div><span>{label}</span><b>{fmt(value)} {unit}</b></div><div className="carbon-bar-track"><i style={{ width: `${pct}%` }}/></div></div>; }
+const EXAMPLE = { car: 420, motorbike: 610, auto: 140, e_rickshaw: 90, bus: 22, truck: 18, bicycle: 40 };
+
 export default function CarbonImpactPage() {
   const { notify } = useApp();
-  const [evidence, setEvidence] = useState(readEvidence);
-  const [inputSource, setInputSource] = useState(() => readEvidence()?.counts ? 'saved-evidence' : 'manual');
-  const [counts, setCounts] = useState(() => {
-    const saved = readEvidence();
-    const source = saved?.counts || { car: 0, motorbike: 0, bus: 0, truck: 0, bicycle: 0 };
-    return { car: String(source.car ?? 0), motorbike: String(source.motorbike ?? 0), bus: String(source.bus ?? 0), truck: String(source.truck ?? 0), bicycle: String(source.bicycle ?? 0) };
-  });
-  const [distance, setDistance] = useState('0.5');
-  const [result, setResult] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const total = useMemo(() => Object.values(counts).reduce((sum, value) => sum + Math.max(0, Number(value) || 0), 0), [counts]);
-  const emissions = result?.totals || {};
-  const barMax = Math.max(1, ...['co2_g', 'nox_g', 'pm_g', 'co_g'].map((key) => Number(emissions[key] || 0)));
-  function updateVehicleCount(key, value) {
-    setCounts((current) => ({ ...current, [key]: value }));
-    setInputSource('manual');
-    setResult(null);
-  }
-  function updateDistance(value) {
-    setDistance(value);
-    setResult(null);
-  }
-  async function importLatest() {
-    const latest = readEvidence();
-    if (!latest?.counts) { notify('Run a road video analysis first.'); return; }
-    const imported = { car: Number(latest.counts.car || 0), motorbike: Number(latest.counts.motorbike || 0), bus: Number(latest.counts.bus || 0), truck: Number(latest.counts.truck || 0), bicycle: Number(latest.counts.bicycle || 0) };
-    setEvidence(latest);
-    setInputSource('saved-evidence');
-    setCounts(Object.fromEntries(Object.entries(imported).map(([key, value]) => [key, String(value)])));
-    setResult(null);
-    notify('Latest vehicle counts imported. Run the estimate to calculate their emissions.');
-  }
-  async function estimate({ silent = false } = {}) {
-    const numericCounts = Object.fromEntries(Object.entries(counts).map(([key, value]) => [key, Math.max(0, Number(value) || 0)]));
-    if (Object.values(numericCounts).every((value) => value === 0)) {
-      if (!silent) notify('Enter at least one vehicle count before calculating emissions.');
-      return;
-    }
-    setBusy(true);
-    try {
-      const payload = { vehicle_counts: numericCounts, segment_distance_km: Math.max(0.001, Number(distance) || 0.5) };
-      const data = await api.post('/air-intelligence/emissions/estimate', payload, { cacheResponse: true });
-      const enriched = { ...data, calculation_source: data.calculation_source || 'Platform calculation' };
-      setResult(enriched);
-      saveLocalRecord('carbon-last-estimate', enriched);
-      if (!silent) notify('Emission estimate calculated.');
-    } catch (error) {
-      const local = estimateLocally(numericCounts, distance);
-      const calculated = { ...local, offline_fallback: false, calculation_source: 'Emissions estimate' };
-      setResult(calculated);
-      saveLocalRecord('carbon-last-estimate', calculated);
-      if (!silent) notify('Emissions estimate calculated.');
-    }
-    finally { setBusy(false); }
-  }
-  useEffect(() => {
-    // Recalculate automatically only when genuine video evidence is already saved.
-    // With no evidence, the page opens empty and waits for operator input.
-    if (evidence?.counts && Object.values(evidence.counts).some((value) => Number(value) > 0)) void estimate({ silent: true });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const evidence = useMemo(readLatestVisionEvidence, []);
+  const fromVideo = () => Object.fromEntries(Object.keys(FACTORS).map((key) => [key, Number(evidence?.counts?.[key]) || 0]));
+  const [counts, setCounts] = useState(() => (evidence?.counts ? fromVideo() : EXAMPLE));
+  const [source, setSource] = useState(evidence?.counts ? 'video' : 'example');
+  const [distance, setDistance] = useState(1);
+  const [shift, setShift] = useState(10);
+  const km = Math.min(100, Math.max(0, Number(distance) || 0));
+  const rows = Object.entries(FACTORS).map(([key, factor]) => { const vkm = Math.max(0, Number(counts[key]) || 0) * km; return { key, ...factor, count: counts[key], co2g: vkm * factor.co2, noxg: vkm * factor.nox, pmg: vkm * factor.pm }; });
+  const total = rows.reduce((sum, row) => ({ co2: sum.co2 + row.co2g, nox: sum.nox + row.noxg, pm: sum.pm + row.pmg }), { co2: 0, nox: 0, pm: 0 });
+  const personal = rows.filter((row) => ['car', 'motorbike'].includes(row.key)).reduce((sum, row) => sum + row.co2g, 0);
+  const saved = personal * shift / 100, biggest = [...rows].sort((a, b) => b.co2g - a.co2g);
   function download() {
-    if (!result) return;
-    const blob = new Blob([JSON.stringify({ project: 'UrbanSaarthi | Air Quality & Traffic Intelligence', generated_at: new Date().toISOString(), estimate: result, note: 'Indicative tailpipe estimates. Not direct ambient measurements or a complete emissions inventory.' }, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'emissions-report.json'; a.click(); URL.revokeObjectURL(url);
+    const lines = [['Vehicle', 'Count', 'CO2 (g)', 'NOx (g)', 'PM (g)', 'Assumption'], ...rows.map((row) => [row.label, row.count, Math.round(row.co2g), row.noxg.toFixed(2), row.pmg.toFixed(3), row.basis]), ['Total', '', Math.round(total.co2), total.nox.toFixed(2), total.pm.toFixed(3), `Road length ${km} km`]];
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([`\ufeff${lines.map((line) => line.map((cell) => `"${cell}"`).join(',')).join('\r\n')}`], { type: 'text/csv;charset=utf-8' }));
+    link.download = 'road-emissions.csv'; link.click(); window.setTimeout(() => URL.revokeObjectURL(link.href), 1000); notify('Report downloaded.');
   }
-  return <main className="monitor-page carbon-page">
-    <PageIntro eyebrow="ENVIRONMENTAL IMPACT" title="CO₂ emissions" description="Translate observed road activity into pollutant-specific tailpipe estimates and an understandable impact report." action={<button className="monitor-button" onClick={importLatest} disabled={busy}><RefreshCw size={14}/>Import latest video counts</button>} />
-    <section className="carbon-hero"><div className="carbon-hero-copy"><span className="monitor-overline"><Leaf size={14}/> CLEANER MOBILITY · MEASURABLE IMPACT</span><h2>Make the cost of congestion<br/><em>visible in the air.</em></h2><p>Estimate emissions from the vehicle mix observed on a road segment. Keep carbon and local air pollutants visible side by side.</p><div className="carbon-hero-tags"><span>CO₂ footprint</span><span>NOx & particulate matter</span><span>Vehicle-class breakdown</span></div></div><div className="carbon-hero-art"><div className="carbon-ring ring-one"/><div className="carbon-ring ring-two"/><div className="carbon-leaf"><Leaf size={34}/></div><span className="carbon-float float-one">CO₂</span><span className="carbon-float float-two">NOx</span><span className="carbon-float float-three">PM</span></div></section>
-
-    <section className="monitor-grid carbon-workspace"><article className="monitor-panel emissions-input-panel"><div className="monitor-panel-heading"><div><span className="monitor-kicker">OBSERVED VEHICLE MIX</span><h3>Build an estimate</h3><p>Use counts from video analysis or enter an observed mix.</p></div><span className="monitor-live-badge">{inputSource === 'saved-evidence' ? 'Video evidence' : 'Manual entry'}</span></div>
-      <div className="vehicle-count-grid">{VEHICLES.map(({ key, label, icon: Icon }) => <label className="vehicle-count" key={key}><span><Icon size={16}/>{label}</span><input type="number" min="0" max="100000" value={counts[key]} disabled={busy} onChange={(event) => updateVehicleCount(key, event.target.value)}/></label>)}</div>
-      <label className="distance-field"><span>Road segment distance</span><div><input type="number" min="0.001" max="100" step="0.1" value={distance} disabled={busy} onChange={(event) => updateDistance(event.target.value)}/><small>km</small></div></label>
-      <div className="estimate-input-foot"><span><b>{total.toLocaleString()}</b> vehicles in the selected vehicle mix</span><button className="monitor-primary" onClick={estimate} disabled={busy || total === 0}>{busy ? 'Calculating…' : <><Activity size={15}/> Calculate impact</>}</button></div>
-      {evidence?.source_filename && <div className="evidence-chip"><Activity size={13}/> Latest footage: <b>{evidence.source_filename}</b> · {evidence.captured_at ? new Date(evidence.captured_at).toLocaleString() : 'Saved locally'}</div>}
-    </article>
-    <article className="monitor-panel carbon-result-panel"><div className="monitor-panel-heading"><div><span className="monitor-kicker">ESTIMATED TAILPIPE OUTPUT</span><h3>Emission profile</h3><p>Each gas and particulate estimate is reported separately.</p></div>{result && <button className="monitor-icon-button" onClick={download} title="Download report"><Download size={16}/></button>}</div>
-      {busy && <InlineLoadingIndicator compact label="Calculating emissions" className="carbon-inline-progress"/>}
-      {result ? <><div className="carbon-total-block"><div><small>ESTIMATED CO₂</small><strong>{fmt(emissions.co2_g)} <em>g</em></strong><span>{fmt(result.vehicle_km, 2)} vehicle-km · {result.segment_distance_km} km segment</span></div><div className="carbon-total-symbol"><Leaf size={23}/></div></div><div className="carbon-bars">{[['CO₂', emissions.co2_g], ['NOx', emissions.nox_g], ['PM', emissions.pm_g], ['CO', emissions.co_g]].map(([label, value]) => <CarbonBar key={label} label={label} value={value} max={barMax}/>)}</div><div className="carbon-class-breakdown">{Object.entries(result.by_class || {}).map(([key, item]) => <div key={key}><span>{key.replaceAll('_', ' ')}</span><b>{fmt(item?.co2_g)} g CO₂</b></div>)}</div></> : <div className="monitor-empty carbon-empty"><Leaf size={25}/><b>Your impact profile will appear here</b><span>Enter a vehicle mix and run the estimate to see CO₂, NOx, PM and CO.</span></div>}
-    </article></section>
-    <section className="carbon-caveats"><Sparkles size={16}/><div><b>How to read this estimate</b><p>These are indicative tailpipe estimates based on the project's documented emission factors and distance assumptions. They are not measured ambient concentrations, official AQI values, or a complete emissions inventory. Non-exhaust dust and atmospheric chemistry are not included.</p></div></section>
-  </main>;
+  return <div className="us-page">
+    <PageIntro title="CO₂ Emissions" description="What the vehicles on a stretch of road put into the air, from a vehicle count." action={<button className="utility" type="button" onClick={download} disabled={!total.co2}><Download size={15}/>Download</button>}/>
+    <div className="us-traffic-layout">
+      <section className="panel"><div className="panel-head"><h3>Vehicles counted</h3><span className="us-tag">{{ video: 'From your video', example: 'Example numbers', manual: 'Typed in' }[source]}</span></div>
+        <div className="us-counts">{rows.map((row) => <label key={row.key}><span>{row.label}</span><input type="number" inputMode="numeric" min="0" max="100000" value={counts[row.key]} onChange={(event) => { setCounts({ ...counts, [row.key]: event.target.value === '' ? '' : Math.min(100000, Math.max(0, Math.floor(Number(event.target.value)))) }); setSource('manual'); }}/></label>)}<label className="is-wide"><span>Length of road (km)</span><input type="number" min="0.1" max="100" step="0.1" value={distance} onChange={(event) => setDistance(event.target.value)}/></label></div>
+        <p className="us-pad us-muted">{evidence?.counts ? <>Latest video: {evidence.source_filename || 'saved analysis'}, {formatDateTime(evidence.captured_at)}. {source !== 'video' && <button type="button" className="us-link" onClick={() => { setCounts(fromVideo()); setSource('video'); }}>Use its counts</button>} Our camera model can’t tell autos and e-rickshaws apart yet, so add those yourself.</> : <><Video size={14}/> To use real numbers, count vehicles in a photo or video in <Link to="/authority/traffic-lab">Traffic Lab</Link>.</>}</p>
+      </section>
+      <section className="panel"><div className="panel-head"><h3>Result</h3></div>
+        <div className="us-carbon-total"><b>{formatCo2(total.co2)}</b><span>CO₂</span><p>{formatNumber(total.nox, 1)} g NOₓ and {formatNumber(total.pm, 2)} g exhaust soot (PM)</p></div>
+        <div className="us-bars">{biggest.filter((row) => row.co2g > 0).map((row) => <div key={row.key}><span>{row.label}</span><i><em style={{ width: `${row.co2g / biggest[0].co2g * 100}%` }}/></i><b>{Math.round(row.co2g / total.co2 * 100)}%</b></div>)}</div>
+        <div className="us-pad us-shift"><label htmlFor="shift">If <b>{shift}%</b> of car and two-wheeler trips moved to metro, walking or cycling</label><input id="shift" className="us-slider" type="range" min="0" max="50" step="5" value={shift} onChange={(event) => setShift(Number(event.target.value))}/><p>this road would put out <b>{formatCo2(saved)} less CO₂</b>{total.co2 > 0 && `, ${Math.round(saved / total.co2 * 100)}% of its total`}.</p></div>
+      </section>
+    </div>
+    <details className="us-about"><summary>What we assumed</summary><ul>{rows.map((row) => <li key={row.key}>{row.label}: {row.co2} g CO₂ per km ({row.basis})</li>)}</ul><p>Real vehicles vary with age, load, speed and maintenance. Dust from tyres, brakes and the road is not included, nor is the power station behind electric vehicles.</p></details>
+  </div>;
 }

@@ -12,6 +12,11 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./urbansaarthi.db"
     timezone: str = "Asia/Kolkata"
     cors_origins: str = "http://localhost:5173,http://localhost:3000"
+    # Password for the authority workspace. Without it, production is view-only.
+    authority_password: str = ""
+    # Optional separate signing key (32+ characters). Derived from the password when empty.
+    auth_secret: str = ""
+    auth_session_minutes: int = 480
     osrm_base_url: str = ""
     openaq_api_key: str = ""
     # Server-side OpenWeather credential. Never expose this value in frontend env or responses.
@@ -20,6 +25,7 @@ class Settings(BaseSettings):
     model_path: str = ""
     # Optional LLM API keys for agentic tool-calling; rule-based fallback active when omitted
     gemini_api_key: str = ""
+    gemini_model: str = "gemini-flash-latest"
     openai_api_key: str = ""
     # Optional Groq key for LangGraph native tool-calling in the Traffic Lab.
     groq_api_key: str = ""

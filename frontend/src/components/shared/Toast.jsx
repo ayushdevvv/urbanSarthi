@@ -1,16 +1,16 @@
-import { Check } from 'lucide-react';
+import { AlertTriangle, Info } from 'lucide-react';
 import { useApp } from '../../context/AppContext.jsx';
 
 export default function Toast() {
   const { toast } = useApp();
-  if (!toast) return null;
-  return <div className="toast" role="status"><Check size={16} />{toast}</div>;
+  return <div className="us-toast-region" role="status" aria-live="polite">{toast && <div className="toast"><Info size={16} aria-hidden="true"/>{toast}</div>}</div>;
 }
 
-export function ErrorNotice() {
-  return null;
+export function ErrorNotice({ message, onRetry }) {
+  if (!message) return null;
+  return <div className="notice notice-error" role="alert"><AlertTriangle size={16} aria-hidden="true"/><span>{message}</span>{onRetry && <button type="button" onClick={onRetry}>Try again</button>}</div>;
 }
 
-export function EmptyState({ title = 'No data available', description = 'Explore the city overview and available mobility tools.' }) {
-  return <div className="empty-state"><span className="empty-mark">—</span><b>{title}</b><p>{description}</p></div>;
+export function EmptyState({ title = 'Nothing to show yet', description = '', action = null }) {
+  return <div className="empty-state"><b>{title}</b>{description && <p>{description}</p>}{action}</div>;
 }

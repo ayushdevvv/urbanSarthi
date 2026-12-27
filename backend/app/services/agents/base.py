@@ -63,7 +63,7 @@ class AgentExecutionResult:
                 "note": (
                     f"LLM tool-use active via {self.llm_model}"
                     if self.llm_mode == "llm"
-                    else "Deterministic rule-based agent fallback active. Configure GEMINI_API_KEY or OPENAI_API_KEY in backend/.env for LLM reasoning."
+                    else "Deterministic rule-based agent fallback active. Set GEMINI_API_KEY, OPENAI_API_KEY or GROQ_API_KEY in backend/.env for AI-written answers."
                 ),
             },
             **self.extra_data,
@@ -74,11 +74,15 @@ def get_llm_provider() -> tuple[str, str | None, str | None]:
     """Returns (provider, api_key, model_name)."""
     gemini_key = os.getenv("GEMINI_API_KEY", settings.gemini_api_key).strip()
     if gemini_key:
-        return "gemini", gemini_key, "gemini-1.5-flash"
+        return "gemini", gemini_key, settings.gemini_model
 
     openai_key = os.getenv("OPENAI_API_KEY", settings.openai_api_key).strip()
     if openai_key:
         return "openai", openai_key, "gpt-4o-mini"
+
+    groq_key = os.getenv("GROQ_API_KEY", settings.groq_api_key).strip()
+    if groq_key:
+        return "groq", groq_key, settings.groq_model
 
     return "fallback", None, None
 
@@ -95,7 +99,7 @@ def call_llm_synthesis(
 
     try:
         if provider == "gemini":
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
             payload = {
                 "contents": [
                     {
@@ -107,13 +111,13 @@ def call_llm_synthesis(
                 ],
                 "generationConfig": {"temperature": 0.2, "maxOutputTokens": 800},
             }
-            resp = httpx.post(url, json=payload, timeout=12.0)
+            resp = httpx.post(url, headers={"x-goog-api-key": api_key}, json=payload, timeout=12.0)
             if resp.status_code == 200:
                 data = resp.json()
                 return data["candidates"][0]["content"]["parts"][0]["text"].strip()
 
-        elif provider == "openai":
-            url = "https://api.openai.com/v1/chat/completions"
+        elif provider in ("openai", "groq"):
+            url = "https://api.openai.com/v1/chat/completions" if provider == "openai" else "https://api.groq.com/openai/v1/chat/completions"
             payload = {
                 "model": model_name,
                 "messages": [

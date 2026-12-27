@@ -1,12 +1,13 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
-from app.api import field_live, admin, agent, alerts, analytics, aqi, aqi_vision, air_intelligence, command_center, ingestion, integrations, mobility, mobile_intelligence, predictions, signals, ticketing, traffic, traffic_detection, transit
+from app.api import field_live, admin, agent, alerts, analytics, aqi, auth, aqi_vision, air_intelligence, command_center, ingestion, integrations, mobility, mobile_intelligence, predictions, signals, ticketing, traffic, traffic_detection, transit
 from app.core.config import settings
 from app.db import engine
+from app.dependencies import guard_writes
 
 
 @asynccontextmanager
@@ -32,7 +33,7 @@ app.add_middleware(
     allow_origins=settings.cors_origin_list,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Ingestion-Key", "X-Device-ID", "X-Device-Key", "X-IoT-Admin-Key"],
+    allow_headers=["Authorization", "Content-Type", "X-Ingestion-Key", "X-Device-ID", "X-Device-Key", "X-IoT-Admin-Key", "X-Visitor-ID"],
 )
 
 
@@ -67,5 +68,5 @@ def readyz():
 
 
 prefix = settings.api_v1_prefix.rstrip("/")
-for route_module in (agent, mobility, traffic, traffic_detection, air_intelligence, aqi, aqi_vision, transit, signals, command_center, alerts, ticketing, analytics, admin, integrations, ingestion, predictions, mobile_intelligence, field_live):
-    app.include_router(route_module.router, prefix=prefix)
+for route_module in (auth, agent, mobility, traffic, traffic_detection, air_intelligence, aqi, aqi_vision, transit, signals, command_center, alerts, ticketing, analytics, admin, integrations, ingestion, predictions, mobile_intelligence, field_live):
+    app.include_router(route_module.router, prefix=prefix, dependencies=[Depends(guard_writes)])

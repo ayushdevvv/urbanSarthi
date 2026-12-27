@@ -1,637 +1,114 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  Activity,
-  AlertCircle,
-  AlertTriangle,
-  Bot,
-  CheckCircle2,
-  ChevronDown,
-  Cpu,
-  Layers,
-  MapPin,
-  MessageSquare,
-  Navigation,
-  RefreshCw,
-  Send,
-  Shield,
-  ShieldAlert,
-  Sparkles,
-  Wind,
-  X,
-} from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { MessageCircle, Phone, Send, X } from 'lucide-react';
 import { api } from '../../services/api/client.js';
-import usePlaceSuggestions from '../../hooks/usePlaceSuggestions.js';
+import { useApp } from '../../context/AppContext.jsx';
+import { planMetroJourney } from '../../services/metroPlanner.js';
+import { findPlace } from '../../services/places.js';
+import { formatDateTime } from '../../utils/format.js';
+import PlaceField from './PlaceField.jsx';
 import './floating-agent.css';
 
+const TYPES = [['accident', 'Accident'], ['waterlogging', 'Waterlogging'], ['road_damage', 'Pothole or damaged road'], ['signal_failure', 'Broken signal'], ['traffic_congestion', 'Blocked road or jam'], ['other', 'Something else']];
+const SEVERITY = [['medium', 'Slowing traffic'], ['high', 'Blocking the road'], ['low', 'Minor']];
+const STATUS = { submitted: 'Received, waiting for review', reviewing: 'Being looked at', verified: 'Confirmed by the city team', resolved: 'Fixed', dismissed: 'Closed without action' };
+
+/** Shows **bold** and bullet lines; everything else stays plain text. */
+function Rich({ text }) {
+  return String(text).split('\n').map((line, index) => {
+    const bullet = /^\s*[•*-]\s+/.test(line);
+    const parts = line.replace(/^\s*[•*-]\s+/, '').split(/\*\*(.+?)\*\*/g);
+    return line.trim() ? <p key={index} className={bullet ? 'is-bullet' : ''}>{parts.map((part, i) => (i % 2 ? <b key={i}>{part}</b> : part))}</p> : null;
+  });
+}
+
+/** Metro questions are answered on the device from the line map. */
+function metroAnswer(query, cityId) {
+  if (!/metro|मेट्रो/i.test(query)) return null;
+  const match = /from\s+(.+?)\s+to\s+(.+?)(?:\s+(?:by|on|via)\s+metro)?[?.!]*$/i.exec(query.replace(/^\s*metro\s+/i, ''));
+  if (!match) return 'Tell me both stations, for example **“metro from Charbagh to Hazratganj”**. The full planner is on the Metro & bus page.';
+  const result = planMetroJourney(match[1], match[2], cityId === 'lucknow' ? 'lucknow' : 'delhi');
+  if (!result.options.length) return result.reason;
+  const best = result.options[0];
+  return `**${result.from.name} → ${result.to.name}: about ${best.minutes} min**\n${best.legs.map((leg) => (leg.kind === 'walk' ? `• Walk to ${leg.to}, ${leg.minutes} min` : `• ${leg.line}: ${leg.from} to ${leg.to}, ${leg.stops} stops`)).join('\n')}\nTimes are estimates from the line map.`;
+}
+
 export default function FloatingAgentWidget({ mode = 'citizen' }) {
-  const isAuthority = mode === 'authority';
-  const [isOpen, setIsOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState('chat'); // 'chat' | 'report' | 'track' (citizen) OR 'chat' | 'triage' | 'simulate' (authority)
-
-  // Chat State
-  const [messages, setMessages] = useState([
-    {
-      sender: 'agent',
-      text: isAuthority
-        ? 'Welcome, Operator. I am the Traffic & Air Assistant. Ask me about city bottlenecks, simulate SUMO interventions, or review citizen hazard reports.'
-        : 'Hello! I am your Traffic & Air Assistant. Ask me about clean routes, traffic delays, air quality, or report a road hazard.',
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    },
-  ]);
-  const [inputQuery, setInputQuery] = useState('');
-  const [loading, setLoading] = useState(false);
+  const staff = mode === 'authority';
+  const { city } = useApp();
+  const [params] = useSearchParams();
+  const wantsReport = !staff && params.get('help') === 'report';
+  const [open, setOpen] = useState(wantsReport);
+  const [tab, setTab] = useState(wantsReport ? 'report' : 'chat');
+  const ideas = staff ? ['Which signal plan works best?', 'What does the off peak plan do?', 'Which reports need attention?', 'How good is the queue forecast?'] : [`How is the air in ${city.name}?`, `From ${city.trip[0].split(',')[0]} to ${city.trip[1].split(',')[0]}`, `Traffic near ${city.trip[1].split(',')[0]}`];
+  const [messages, setMessages] = useState([{ from: 'app', text: staff ? 'Hello. Ask me about signal plans, citizen reports, the queue forecast, traffic or air.' : 'Hello! Ask me for a route, traffic, metro or air quality. You can also report a road problem.' }]);
+  const [query, setQuery] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [report, setReport] = useState({ type: 'road_damage', place: '', text: '', severity: 'medium' });
+  const [filed, setFiled] = useState('');
+  const [trackId, setTrackId] = useState('');
+  const [tracked, setTracked] = useState(null);
   const [error, setError] = useState('');
-
-  // Incident Form State (Citizen)
-  const [incidentType, setIncidentType] = useState('traffic_congestion');
-  const [locationName, setLocationName] = useState('');
-  const locationSuggestions = usePlaceSuggestions(locationName, { enabled: !isAuthority });
-  const [incidentDesc, setIncidentDesc] = useState('');
-  const [incidentSeverity, setIncidentSeverity] = useState('medium');
-  const [reportedRefId, setReportedRefId] = useState('');
-  const [submittingIncident, setSubmittingIncident] = useState(false);
-
-  // Track Report State
-  const [trackRefId, setTrackRefId] = useState('');
-  const [trackResult, setTrackResult] = useState(null);
-
-  // Authority Triage State
-  const [incidentsList, setIncidentsList] = useState([]);
-  const [loadingIncidents, setLoadingIncidents] = useState(false);
-
-  // Authority Simulation State
-  const [simScenario, setSimScenario] = useState('signal_priority');
-  const [simResult, setSimResult] = useState(null);
-  const [simulating, setSimulating] = useState(false);
-
-  const messagesEndRef = useRef(null);
-
+  const end = useRef(null), input = useRef(null), launcher = useRef(null);
+  useEffect(() => { if (open && tab === 'chat') end.current?.scrollIntoView({ block: 'end' }); }, [messages, busy, open, tab]);
   useEffect(() => {
-    if (isOpen && activeTab === 'chat') {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [messages, isOpen, activeTab]);
+    if (!open) return undefined;
+    if (window.matchMedia('(hover: hover)').matches) input.current?.focus();
+    const close = (event) => { if (event.key === 'Escape') { setOpen(false); launcher.current?.focus(); } };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [open]);
 
-  // Load operator incidents when authority triage tab is clicked
-  useEffect(() => {
-    if (isOpen && isAuthority && activeTab === 'triage') {
-      loadOperatorIncidents();
-    }
-  }, [isOpen, isAuthority, activeTab]);
-
-  const loadOperatorIncidents = async () => {
-    setLoadingIncidents(true);
+  async function ask(text) {
+    const question = text.trim();
+    if (question.length < 2 || busy) return;
+    setQuery(''); setBusy(true);
+    setMessages((old) => [...old, { from: 'me', text: question }]);
+    let reply;
     try {
-      const res = await api.get('/agent/authority/incidents?limit=15');
-      setIncidentsList(Array.isArray(res) ? res : []);
-    } catch {
-      setIncidentsList([]);
-    } finally {
-      setLoadingIncidents(false);
-    }
-  };
-
-  // Send message in chat
-  const handleSendMessage = async (textToSend) => {
-    const query = (textToSend || inputQuery).trim();
-    if (!query) return;
-
-    setInputQuery('');
-    setError('');
-    const userMsg = {
-      sender: 'user',
-      text: query,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    };
-    setMessages((prev) => [...prev, userMsg]);
-    setLoading(true);
-
+      const metro = staff ? null : metroAnswer(question, city.id);
+      if (metro) reply = { text: metro };
+      else {
+        const data = await api.post(staff ? '/agent/authority/chat' : '/agent/citizen/chat', { query: question, latitude: city.latitude, longitude: city.longitude }, { timeoutMs: 40000 });
+        reply = { text: data.response, source: data.data_mode_label };
+      }
+    } catch (err) { reply = { text: err.status === 429 ? err.message : 'I couldn’t reach our server. Please try again in a minute.' }; }
+    setMessages((old) => [...old, { from: 'app', ...reply }]); setBusy(false);
+  }
+  async function file(event) {
+    event.preventDefault(); setBusy(true); setError('');
     try {
-      const endpoint = isAuthority ? '/agent/authority/chat' : '/agent/citizen/chat';
-      const payload = { query };
-      const res = await api.post(endpoint, payload);
+      const place = await findPlace(report.place, city);
+      const result = await api.post('/agent/incidents', { incident_type: report.type, location_name: place.label, description: report.text.trim().length >= 5 ? report.text.trim() : TYPES.find(([id]) => id === report.type)[1].padEnd(5, '.'), latitude: place.latitude, longitude: place.longitude, severity: report.type === 'accident' ? 'high' : report.severity });
+      setFiled(result.reference_id); setReport({ ...report, place: '', text: '' });
+    } catch (err) { setError(err.message); } finally { setBusy(false); }
+  }
+  async function track(event) {
+    event.preventDefault(); setError(''); setTracked(null); setBusy(true);
+    try { setTracked(await api.get(`/agent/incidents/${encodeURIComponent(trackId.trim())}`, { timeoutMs: 12000 })); }
+    catch (err) { setError(err.status === 404 ? 'No report has that number. Please check it.' : err.message); } finally { setBusy(false); }
+  }
 
-      const agentMsg = {
-        sender: 'agent',
-        text: res.response || 'Analysis complete.',
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        tools: res.tools_called || [],
-        data_mode_label: res.data_mode_label,
-        recommendations: res.recommendations || [],
-      };
-      setMessages((prev) => [...prev, agentMsg]);
-    } catch (err) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          sender: 'agent',
-          text: err?.message || 'I could not process this request just now. Please try again.',
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          isError: true,
-        },
-      ]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Submit incident (Citizen)
-  const handleSubmitIncident = async (e) => {
-    e.preventDefault();
-    if (!locationName || !incidentDesc) {
-      setError('Please provide a location and brief description.');
-      return;
-    }
-
-    setSubmittingIncident(true);
-    setError('');
-    try {
-      const payload = {
-        incident_type: incidentType,
-        location_name: locationName,
-        description: incidentDesc,
-        severity: incidentSeverity,
-      };
-      const res = await api.post('/agent/incidents', payload);
-      setReportedRefId(res.reference_id);
-      setLocationName('');
-      setIncidentDesc('');
-    } catch (err) {
-      setError(err?.message || 'Could not submit report.');
-    } finally {
-      setSubmittingIncident(false);
-    }
-  };
-
-  // Track incident status
-  const handleTrackIncident = async (e) => {
-    e?.preventDefault?.();
-    const id = trackRefId.trim().toUpperCase();
-    if (!id) return;
-    try {
-      const res = await api.get(`/agent/incidents/${encodeURIComponent(id)}`);
-      setTrackResult(res);
-    } catch {
-      setTrackResult({ not_found: true, id });
-    }
-  };
-
-  // Authority: update incident status
-  const handleUpdateStatus = async (refId, newStatus) => {
-    try {
-      await api.patch(`/agent/authority/incidents/${refId}`, {
-        status: newStatus,
-        notes: `Marked as ${newStatus} by operator console.`,
-      });
-      loadOperatorIncidents();
-    } catch (err) {
-      setError('Failed to update status.');
-    }
-  };
-
-  // Authority: run SUMO intervention simulation
-  const handleRunSimulation = async () => {
-    setSimulating(true);
-    setSimResult(null);
-    try {
-      const res = await api.post('/agent/authority/chat', {
-        query: `Simulate ${simScenario.replace('_', ' ')} scenario intervention`,
-      });
-      const simData = res.steps?.find((s) => s.tool === 'simulate_traffic_intervention')?.result;
-      setSimResult(simData || { scenario: simScenario, projected_queue_delta_pct: -12.4 });
-    } catch (err) {
-      setError('Simulation failed.');
-    } finally {
-      setSimulating(false);
-    }
-  };
-
-  return (
-    <div className={`floating-agent-wrapper ${isAuthority ? 'authority-theme' : 'citizen-theme'}`}>
-      {/* 1. Collapsed Trigger Button with Greeting Bubble */}
-      {!isOpen && (
-        <div className="floating-trigger-container" onClick={() => setIsOpen(true)}>
-          <div className="floating-greeting-bubble">
-            <Sparkles size={14} color={isAuthority ? '#72c3fc' : '#2a6f5a'} />
-            <span>
-              {isAuthority
-                ? '🛡️ Authority AI Operator Assistant · Ready'
-                : '👋 Hey! Need clean routes or traffic info?'}
-            </span>
-          </div>
-          <div className="floating-avatar-btn">
-            <Bot size={26} />
-            <span className="agent-live-dot" />
-          </div>
-        </div>
-      )}
-
-      {/* 2. Expanded Floating Drawer */}
-      {isOpen && (
-        <div className="floating-agent-drawer">
-          {/* Header */}
-          <div className="agent-drawer-header">
-            <div className="drawer-header-left">
-              <div className="drawer-avatar-small">
-                <Bot size={18} />
-              </div>
-              <div className="drawer-header-titles">
-                <b>{isAuthority ? 'Traffic & Air Assistant' : 'Traffic & Air Assistant'}</b>
-                <small>
-                  <Sparkles size={10} color={isAuthority ? '#72c3fc' : '#2a6f5a'} />
-                  {isAuthority ? 'Traffic Operations & Incident Triage' : 'Clean Travel & Hazard Reporting'}
-                </small>
-              </div>
-            </div>
-            <button className="drawer-close-btn" onClick={() => setIsOpen(false)} title="Close Assistant">
-              <X size={18} />
-            </button>
-          </div>
-
-          {/* Tab Navigation */}
-          <div className="agent-drawer-tabs">
-            <button
-              className={`agent-tab-btn ${activeTab === 'chat' ? 'active' : ''}`}
-              onClick={() => setActiveTab('chat')}
-            >
-              <MessageSquare size={13} />
-              <span>{isAuthority ? 'Operations Chat' : 'Ask AI & Routes'}</span>
-            </button>
-
-            {!isAuthority ? (
-              <>
-                <button
-                  className={`agent-tab-btn ${activeTab === 'report' ? 'active' : ''}`}
-                  onClick={() => setActiveTab('report')}
-                >
-                  <AlertTriangle size={13} />
-                  <span>Report Hazard</span>
-                </button>
-                <button
-                  className={`agent-tab-btn ${activeTab === 'track' ? 'active' : ''}`}
-                  onClick={() => setActiveTab('track')}
-                >
-                  <Navigation size={13} />
-                  <span>Track ID</span>
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  className={`agent-tab-btn ${activeTab === 'triage' ? 'active' : ''}`}
-                  onClick={() => setActiveTab('triage')}
-                >
-                  <ShieldAlert size={13} />
-                  <span>Incident Triage</span>
-                </button>
-                <button
-                  className={`agent-tab-btn ${activeTab === 'simulate' ? 'active' : ''}`}
-                  onClick={() => setActiveTab('simulate')}
-                >
-                  <Cpu size={13} />
-                  <span>SUMO Simulate</span>
-                </button>
-              </>
-            )}
-          </div>
-
-          {/* Drawer Body */}
-          <div className="agent-drawer-body">
-            {error && (
-              <div style={{ padding: '8px 12px', background: '#ffebee', color: '#c62828', borderRadius: '8px', fontSize: '11px' }}>
-                {error}
-              </div>
-            )}
-
-            {/* TAB 1: CHAT */}
-            {activeTab === 'chat' && (
-              <>
-                {messages.map((msg, i) => (
-                  <div key={i} className={`chat-msg ${msg.sender}`}>
-                    <div className="chat-bubble">
-                      {msg.tools?.length > 0 && (
-                        <div className="tool-step-badge">
-                          <Layers size={11} />
-                          <span>Tools: {msg.tools.join(', ')}</span>
-                          {msg.data_mode_label && <span>· {msg.data_mode_label}</span>}
-                        </div>
-                      )}
-                      <div style={{ whiteSpace: 'pre-line' }}>{msg.text}</div>
-                    </div>
-                    <span className="chat-msg-time">{msg.time}</span>
-                  </div>
-                ))}
-                {loading && (
-                  <div className="chat-msg agent">
-                    <div className="chat-bubble" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <RefreshCw size={13} className="spin" />
-                      <span>Reasoning with project models and tools...</span>
-                    </div>
-                  </div>
-                )}
-                <div ref={messagesEndRef} />
-              </>
-            )}
-
-            {/* TAB 2 (Citizen): REPORT HAZARD */}
-            {activeTab === 'report' && !isAuthority && (
-              <form className="widget-incident-form" onSubmit={handleSubmitIncident}>
-                {reportedRefId ? (
-                  <div style={{ textAlign: 'center', padding: '20px 10px', background: 'var(--surface2)', borderRadius: '12px' }}>
-                    <CheckCircle2 size={36} color="#62d66a" style={{ margin: '0 auto 8px' }} />
-                    <b style={{ display: 'block', fontSize: '15px' }}>Report Successfully Submitted!</b>
-                    <p style={{ fontSize: '12px', color: 'var(--muted)', margin: '6px 0 12px' }}>
-                      Your reference tracking ID:
-                    </p>
-                    <div style={{ display: 'inline-block', padding: '6px 14px', background: 'var(--surface)', border: '1px solid #a1adbe', borderRadius: '8px', fontWeight: 800, fontSize: '15px' }}>
-                      {reportedRefId}
-                    </div>
-                    <p style={{ fontSize: '11px', color: 'var(--muted)', marginTop: '12px' }}>
-                      Logged in the city operations queue. You can check status anytime using this ID.
-                    </p>
-                    <button
-                      type="button"
-                      className="widget-submit-btn"
-                      style={{ marginTop: '10px' }}
-                      onClick={() => setReportedRefId('')}
-                    >
-                      Report Another Incident
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    <div className="widget-form-group">
-                      <label>Incident Type</label>
-                      <select value={incidentType} onChange={(e) => setIncidentType(e.target.value)}>
-                        <option value="traffic_congestion">Heavy Traffic Congestion</option>
-                        <option value="accident">Traffic Accident</option>
-                        <option value="waterlogging">Waterlogging / Flooding</option>
-                        <option value="road_damage">Pothole / Road Damage</option>
-                        <option value="signal_failure">Traffic Light Malfunction</option>
-                      </select>
-                    </div>
-
-                    <div className="widget-form-group">
-                      <label>Location / Landmark</label>
-                      <input
-                        type="text"
-                        list="incident-location-suggestions"
-                        placeholder="e.g. Connaught Place Outer Circle, Moti Bagh"
-                        value={locationName}
-                        onChange={(e) => setLocationName(e.target.value)}
-                        autoComplete="off"
-                        required
-                      />
-                      <datalist id="incident-location-suggestions">{locationSuggestions.map((place) => <option key={place.place_id || place.label} value={place.label} />)}</datalist>
-                    </div>
-
-                    <div className="widget-form-group">
-                      <label>Description</label>
-                      <textarea
-                        rows={3}
-                        placeholder="Describe the issue, lane blockages, or severity..."
-                        value={incidentDesc}
-                        onChange={(e) => setIncidentDesc(e.target.value)}
-                        required
-                      />
-                    </div>
-
-                    <div className="widget-form-group">
-                      <label>Severity Level</label>
-                      <select value={incidentSeverity} onChange={(e) => setIncidentSeverity(e.target.value)}>
-                        <option value="low">Low - Minor Slowdown</option>
-                        <option value="medium">Medium - Lane Obstructed</option>
-                        <option value="high">High - Road Blocked / Severe</option>
-                        <option value="critical">Critical - Emergency / Collision</option>
-                      </select>
-                    </div>
-
-                    <button type="submit" className="widget-submit-btn" disabled={submittingIncident}>
-                      {submittingIncident ? <RefreshCw size={14} className="spin" /> : <Send size={14} />}
-                      <span>Submit Incident to Authority</span>
-                    </button>
-                  </>
-                )}
-              </form>
-            )}
-
-            {/* TAB 3 (Citizen): TRACK ID */}
-            {activeTab === 'track' && !isAuthority && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <form onSubmit={handleTrackIncident} style={{ display: 'flex', gap: '8px' }}>
-                  <input
-                    type="text"
-                    placeholder="Enter ID: e.g. INC-2026-A1B2"
-                    className="drawer-input"
-                    value={trackRefId}
-                    onChange={(e) => setTrackRefId(e.target.value)}
-                  />
-                  <button type="submit" className="drawer-send-btn">
-                    <Send size={14} />
-                  </button>
-                </form>
-
-                {trackResult && (
-                  <div style={{ padding: '14px', background: 'var(--surface2)', borderRadius: '10px', border: '1px solid var(--border)' }}>
-                    {trackResult.not_found ? (
-                      <div style={{ color: '#d1493b', fontSize: '12px' }}>
-                        No incident report found with ID <b>{trackResult.id}</b>.
-                      </div>
-                    ) : (
-                      <div style={{ fontSize: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <b>{trackResult.reference_id}</b>
-                          <span
-                            style={{
-                              padding: '2px 8px',
-                              borderRadius: '4px',
-                              fontWeight: 700,
-                              textTransform: 'uppercase',
-                              fontSize: '10px',
-                              background:
-                                trackResult.status === 'resolved'
-                                  ? '#edeef0'
-                                  : trackResult.status === 'verified'
-                                  ? '#e3f2fd'
-                                  : '#fff3e0',
-                              color:
-                                trackResult.status === 'resolved'
-                                  ? '#2e7d32'
-                                  : trackResult.status === 'verified'
-                                  ? '#1565c0'
-                                  : '#e65100',
-                            }}
-                          >
-                            {trackResult.status}
-                          </span>
-                        </div>
-                        <div><b>Issue:</b> {trackResult.title}</div>
-                        <div><b>Severity:</b> {trackResult.severity?.toUpperCase()}</div>
-                        <div><b>Logged:</b> {new Date(trackResult.reported_at).toLocaleString()}</div>
-                        {trackResult.resolution_note && (
-                          <div style={{ marginTop: '4px', padding: '6px', background: 'var(--surface)', borderRadius: '6px' }}>
-                            <b>Operator Note:</b> {trackResult.resolution_note}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* TAB 2 (Authority): INCIDENT TRIAGE */}
-            {activeTab === 'triage' && isAuthority && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)' }}>
-                    Operator Triage Queue ({incidentsList.length})
-                  </span>
-                  <button
-                    className="icon-utility-btn"
-                    onClick={loadOperatorIncidents}
-                    disabled={loadingIncidents}
-                    style={{ padding: '2px 8px', fontSize: '10px' }}
-                  >
-                    <RefreshCw size={10} className={loadingIncidents ? 'spin' : ''} />
-                    <span>Refresh</span>
-                  </button>
-                </div>
-
-                {incidentsList.length === 0 ? (
-                  <div style={{ textAlign: 'center', padding: '24px 10px', color: 'var(--muted)', fontSize: '12px' }}>
-                    No incident reports in queue.
-                  </div>
-                ) : (
-                  incidentsList.map((inc) => (
-                    <div key={inc.id || inc.reference_id} className="triage-incident-card">
-                      <div className="triage-card-header">
-                        <span className="triage-ref-tag">{inc.reference_id}</span>
-                        <span className={`triage-severity-pill ${inc.severity}`}>{inc.severity}</span>
-                      </div>
-                      <div className="triage-card-title">{inc.title}</div>
-                      <div style={{ fontSize: '11px', color: 'var(--muted)' }}>{inc.description}</div>
-                      <div style={{ fontSize: '10px', color: 'var(--muted)' }}>Status: <b>{inc.status?.toUpperCase()}</b></div>
-                      {inc.status !== 'resolved' && (
-                        <div className="triage-actions-row">
-                          {inc.status === 'submitted' && (
-                            <button
-                              className="triage-action-btn verify"
-                              onClick={() => handleUpdateStatus(inc.reference_id, 'verified')}
-                            >
-                              Verify & Dispatch
-                            </button>
-                          )}
-                          <button
-                            className="triage-action-btn resolve"
-                            onClick={() => handleUpdateStatus(inc.reference_id, 'resolved')}
-                          >
-                            Mark Resolved
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
-
-            {/* TAB 3 (Authority): SUMO SIMULATE */}
-            {activeTab === 'simulate' && isAuthority && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div className="widget-form-group">
-                  <label>Intervention Scenario</label>
-                  <select value={simScenario} onChange={(e) => setSimScenario(e.target.value)}>
-                    <option value="signal_priority">Adaptive Green Wave Signal Priority</option>
-                    <option value="demand_surge">Peak Hour Demand Surge (Spillback)</option>
-                    <option value="baseline">Baseline Equilibrium Model</option>
-                  </select>
-                </div>
-
-                <button
-                  className="widget-submit-btn"
-                  onClick={handleRunSimulation}
-                  disabled={simulating}
-                >
-                  {simulating ? <RefreshCw size={14} className="spin" /> : <Cpu size={14} />}
-                  <span>Run SUMO Model Simulation</span>
-                </button>
-
-                {simResult && (
-                  <div style={{ padding: '14px', background: 'var(--surface2)', borderRadius: '10px', border: '1px solid var(--border)' }}>
-                    <div style={{ fontSize: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      <b>Simulation Output · {simResult.scenario?.replace('_', ' ').toUpperCase()}</b>
-                      <div>
-                        Projected 30-min Queue Delta:{' '}
-                        <b style={{ color: simResult.projected_queue_delta_pct < 0 ? '#2e7d32' : '#c62828' }}>
-                          {simResult.projected_queue_delta_pct > 0 ? `+${simResult.projected_queue_delta_pct}%` : `${simResult.projected_queue_delta_pct}%`}
-                        </b>
-                      </div>
-                      <div style={{ fontSize: '10px', color: 'var(--muted)', marginTop: '4px' }}>
-                        * Model trained on 518,400 SUMO rows. Analytical projection; does not replace certified municipal operator dispatch.
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Drawer Footer (Only in Chat Tab) */}
-          {activeTab === 'chat' && (
-            <div style={{ borderTop: '1px solid var(--border)', padding: '8px 14px', background: 'var(--surface)' }}>
-              {/* Quick suggested actions */}
-              <div className="drawer-quick-chips">
-                {!isAuthority ? (
-                  <>
-                    <button className="drawer-chip" onClick={() => handleSendMessage('Best route from CP to ITO')}>
-                      🗺️ CP to ITO
-                    </button>
-                    <button className="drawer-chip" onClick={() => handleSendMessage('Air quality near my location')}>
-                      😷 Local AQI
-                    </button>
-                    <button className="drawer-chip" onClick={() => handleSendMessage('Connaught Place traffic')}>
-                      🚦 Traffic Check
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button className="drawer-chip" onClick={() => handleSendMessage('Check traffic bottlenecks and vehicle counts')}>
-                      🚦 Bottlenecks
-                    </button>
-                    <button className="drawer-chip" onClick={() => handleSendMessage('Simulate signal priority intervention')}>
-                      ⚡ Sim Signal Wave
-                    </button>
-                    <button className="drawer-chip" onClick={() => handleSendMessage('Review citizen incident reports')}>
-                      🛡️ Triage Reports
-                    </button>
-                  </>
-                )}
-              </div>
-
-              <form
-                className="agent-drawer-footer"
-                style={{ padding: '8px 0 0', borderTop: 'none' }}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  handleSendMessage();
-                }}
-              >
-                <input
-                  type="text"
-                  className="drawer-input"
-                  placeholder={isAuthority ? 'Ask about traffic, signals, YOLO, or triage...' : 'Ask about routes, traffic, AQI...'}
-                  value={inputQuery}
-                  onChange={(e) => setInputQuery(e.target.value)}
-                />
-                <button type="submit" className="drawer-send-btn" disabled={loading}>
-                  <Send size={15} />
-                </button>
-              </form>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
+  if (!open) return <button ref={launcher} type="button" className="us-chat-open" onClick={() => setOpen(true)} aria-label={staff ? 'Open the assistant' : 'Ask for help or report a road problem'}><MessageCircle size={22}/><span>{staff ? 'Ask' : 'Ask or report'}</span></button>;
+  return <section className="us-chat" role="dialog" aria-label="Assistant">
+    <header><b>{staff ? 'Operations assistant' : 'UrbanSaarthi help'}</b><button type="button" aria-label="Close" onClick={() => setOpen(false)}><X size={20}/></button></header>
+    {!staff && <nav>{[['chat', 'Ask'], ['report', 'Report a problem'], ['track', 'Track a report']].map(([id, label]) => <button key={id} type="button" aria-pressed={tab === id} className={tab === id ? 'on' : ''} onClick={() => { setTab(id); setError(''); }}>{label}</button>)}</nav>}
+    {tab === 'chat' && <>
+      <div className="us-chat-log" aria-live="polite">{messages.map((item, index) => <div key={index} className={item.from === 'me' ? 'us-mine' : 'us-theirs'}><Rich text={item.text}/>{item.source && <small>{item.source}</small>}</div>)}{busy && <div className="us-theirs is-typing">Looking that up…</div>}
+        {messages.length === 1 && <div className="us-chat-ideas">{ideas.map((idea) => <button key={idea} type="button" onClick={() => ask(idea)}>{idea}</button>)}</div>}<span ref={end}/></div>
+      <form className="us-chat-input" onSubmit={(event) => { event.preventDefault(); ask(query); }}><input ref={input} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Type a question" aria-label="Your question" maxLength={400}/><button type="submit" className="primary" aria-label="Send" disabled={busy || query.trim().length < 2}><Send size={17}/></button></form>
+    </>}
+    {tab === 'report' && <div className="us-chat-body">{filed ? <div className="us-filed"><b>Report sent</b><p>Your report number is <strong>{filed}</strong>. Keep it to check what happens next.</p><button type="button" className="primary" onClick={() => { setTrackId(filed); setFiled(''); setTab('track'); }}>Track this report</button><button type="button" className="utility" onClick={() => setFiled('')}>Report another</button></div> : <form onSubmit={file}>
+      <p className="us-emergency"><Phone size={16}/><span>Is someone hurt? Call <a href="tel:112">112</a> first. This form does not reach the police or an ambulance.</span></p>
+      <div className="us-field"><label htmlFor="report-type">What is wrong?</label><select id="report-type" value={report.type} onChange={(event) => setReport({ ...report, type: event.target.value })}>{TYPES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></div>
+      <PlaceField label="Where?" value={report.place} onChange={(place) => setReport({ ...report, place })} placeholder={`Landmark or road in ${city.name}`}/>
+      <div className="us-field"><label htmlFor="report-severity">How bad is it?</label><select id="report-severity" value={report.severity} onChange={(event) => setReport({ ...report, severity: event.target.value })}>{SEVERITY.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></div>
+      <div className="us-field"><label htmlFor="report-text">Details (optional)</label><textarea id="report-text" rows={3} maxLength={900} value={report.text} onChange={(event) => setReport({ ...report, text: event.target.value })} placeholder="Please don’t include names or phone numbers"/></div>
+      {error && <p className="us-login-error" role="alert">{error}</p>}
+      <button className="primary us-big" type="submit" disabled={busy || report.place.trim().length < 2}>{busy ? 'Sending…' : 'Send report'}</button>
+    </form>}</div>}
+    {tab === 'track' && <div className="us-chat-body"><form onSubmit={track}><div className="us-field"><label htmlFor="track-id">Report number</label><input id="track-id" value={trackId} onChange={(event) => setTrackId(event.target.value.toUpperCase())} placeholder="INC-2026-ABC123" autoComplete="off"/></div>{error && <p className="us-login-error" role="alert">{error}</p>}<button className="primary us-big" type="submit" disabled={busy || trackId.trim().length < 6}>Check status</button></form>
+      {tracked && <div className="us-tracked"><small>{tracked.reference_id} · {formatDateTime(tracked.reported_at)}</small><b>{STATUS[tracked.status] || tracked.status}</b><p>{tracked.title}</p>{tracked.resolution_note && <p>City team: {tracked.resolution_note}</p>}</div>}</div>}
+    {staff && <footer><Link to="/authority/alerts" onClick={() => setOpen(false)}>Open citizen reports</Link></footer>}
+  </section>;
 }

@@ -161,3 +161,33 @@ def ingest_aqi(payload: AqiObservationIn, request: Request, db: Session = Depend
     db.commit()
     db.refresh(row)
     return row
+
+
+_hourly_cache: dict[str, tuple[float, dict]] = {}
+
+
+@router.get("/hourly")
+def hourly_pollutants(latitude: float = Query(ge=-90, le=90), longitude: float = Query(ge=-180, le=180)):
+    """Hourly pollutants for the last 24 and next 24 hours, for working out the Indian AQI in the app.
+
+    Browsers normally ask Open-Meteo directly. This is the backup for networks that block it.
+    """
+    import time
+    key = f"{latitude:.2f},{longitude:.2f}"
+    hit = _hourly_cache.get(key)
+    if hit and time.time() - hit[0] < 900:
+        return hit[1]
+    try:
+        response = httpx.get("https://air-quality-api.open-meteo.com/v1/air-quality", params={
+            "latitude": latitude, "longitude": longitude, "timezone": "Asia/Kolkata", "past_hours": 24, "forecast_hours": 25,
+            "current": "us_aqi,pm2_5,pm10,ozone,nitrogen_dioxide,sulphur_dioxide,carbon_monoxide",
+            "hourly": "pm2_5,pm10,nitrogen_dioxide,sulphur_dioxide,ozone,carbon_monoxide",
+        }, headers={"User-Agent": "UrbanSaarthi/1.0"}, timeout=8.0)
+        response.raise_for_status()
+        payload = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail="The air quality service is not answering right now.") from exc
+    if len(_hourly_cache) > 300:
+        _hourly_cache.clear()
+    _hourly_cache[key] = (time.time(), payload)
+    return payload

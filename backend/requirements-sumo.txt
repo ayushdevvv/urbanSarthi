@@ -1,0 +1,5 @@
+# Optional. Lets the server run your own signal timings (Signal Plans -> "Try your own timing").
+# The 12 ready-made plans do not need this: their results are already saved in the app.
+#   .venv/bin/pip install -r requirements-sumo.txt
+eclipse-sumo>=1.20,<2
+libsumo>=1.20,<2

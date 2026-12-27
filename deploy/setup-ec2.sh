@@ -4,6 +4,8 @@ cd "$(dirname "$0")/.."
 ROOT="$PWD"
 read -rp 'API hostname (e.g. api.example.com): ' DOMAIN
 [[ "$DOMAIN" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]+\.[a-zA-Z]+$ ]] || { echo 'Invalid hostname'; exit 1; }
+read -rsp 'Password for the authority pages (letters and numbers, 8 or more): ' AUTHPASS; echo
+[[ "$AUTHPASS" =~ ^[A-Za-z0-9]{8,}$ ]] || { echo 'Use 8 or more letters and numbers'; exit 1; }
 if [[ -e backend/.env ]]; then echo 'backend/.env already exists; refusing to overwrite'; exit 1; fi
 sudo apt-get update
 sudo apt-get install -y python3-venv python3-pip postgresql nginx certbot python3-certbot-nginx libgl1 libglib2.0-0t64 ffmpeg unzip
@@ -21,6 +23,7 @@ CORS_ORIGINS=https://urbansarthi.vercel.app
 IOT_ADMIN_KEY=$ADMIN
 IOT_DEMO_KEY=$KEY
 IOT_SHARE_GPS=false
+AUTHORITY_PASSWORD=$AUTHPASS
 ENABLE_API_DOCS=true
 ENV
 cd backend

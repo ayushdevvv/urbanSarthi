@@ -1,8 +1,9 @@
 import { readApiSnapshot, storeApiSnapshot, publishDataStatus, createDataStatusContext } from '../apiSnapshot.js';
+import { accessHeaders, clearToken, readToken } from '../access.js';
 
 const DEFAULT_API_URL = import.meta.env.PROD ? '/api/v1' : 'http://127.0.0.1:8000/api/v1';
-const FALLBACK_GRACE_MS = 40_000;
-const DEFAULT_REQUEST_TIMEOUT_MS = 70_000;
+const FALLBACK_GRACE_MS = 12_000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 const ATTEMPT_TIMEOUT_MS = 9_000;
 const MEDIA_REQUEST_TIMEOUT_MS = 900_000;
 
@@ -41,13 +42,14 @@ export async function request(path, options = {}) {
   const routePathAtRequestStart = typeof window === 'undefined' ? '/' : window.location.pathname;
   const statusContext = createDataStatusContext(routePathAtRequestStart);
   const publishStatus = (detail) => publishDataStatus(detail, statusContext);
-  const headers = new Headers(options.headers || {});
+  const headers = new Headers({ ...accessHeaders(), ...(options.headers || {}) });
   const method = String(options.method || 'GET').toUpperCase();
-  const privatePath = /^\/(?:auth(?:\/|\?|$)|trips(?:\/|\?|$)|users(?:\/|\?|$)|profile(?:\/|\?|$)|analytics\/my-mobility(?:\/|\?|$)|agent(?:\/|\?|$)|routing\/(?:geocode|reverse-geocode|suggest)(?:\/|\?|$))/i.test(path);
+  const privatePath = /^\/(?:access(?:\/|\?|$)|auth(?:\/|\?|$)|trips(?:\/|\?|$)|users(?:\/|\?|$)|profile(?:\/|\?|$)|analytics\/my-mobility(?:\/|\?|$)|agent(?:\/|\?|$)|routing\/(?:geocode|reverse-geocode|suggest)(?:\/|\?|$))/i.test(path);
   const cacheEligible = (method === 'GET' && !privatePath) || (options.cacheResponse === true && typeof options.body === 'string');
   const cacheKey = method === 'GET' ? path : requestCacheKey(path, options.body);
   // A new live request clears any stale page-level warning while it is in flight.
   publishStatus({ type: 'pending', path: cacheKey });
+  const callerTimeoutMs = options.timeoutMs;
   const { cacheResponse: _cacheResponse, timeoutMs = options.body instanceof FormData ? MEDIA_REQUEST_TIMEOUT_MS : DEFAULT_REQUEST_TIMEOUT_MS, fallbackGraceMs = FALLBACK_GRACE_MS, signal: externalSignal, ...fetchOptions } = options;
   if (options.body instanceof FormData) headers.delete('Content-Type');
   if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
@@ -61,7 +63,7 @@ export async function request(path, options = {}) {
     return saved.payload;
   };
 
-  // Always give the live API first opportunity to respond. After 40 seconds,
+  // Always give the live API first opportunity to respond. After 12 seconds,
   // availability failures may restore a last-successful snapshot. External
   // cancellation is preserved for uploads/navigation.
   const controller = new AbortController();
@@ -95,8 +97,10 @@ export async function request(path, options = {}) {
       const relayAbort = () => attemptController.abort(controller.signal.reason);
       controller.signal.addEventListener('abort', relayAbort, { once: true });
       const remainingLiveWindow = retryable ? Math.max(250, fallbackDeadline - Date.now()) : timeoutMs;
-      const attemptTimeout = retryable
-        ? Math.max(250, Math.min(ATTEMPT_TIMEOUT_MS, remainingLiveWindow))
+      // With no retry window there is a single attempt, and it gets the caller's whole timeout.
+      // (It used to get 250 ms, which cancelled every such request before a server could reply.)
+      const attemptTimeout = retryable && liveRetryWindowMs > 0
+        ? Math.max(250, Math.min(Math.max(ATTEMPT_TIMEOUT_MS, callerTimeoutMs || 0), remainingLiveWindow))
         : timeoutMs;
       const attemptTimeoutId = globalThis.setTimeout(
         () => attemptController.abort(new DOMException('Connection attempt timed out', 'TimeoutError')),
@@ -132,7 +136,7 @@ export async function request(path, options = {}) {
     const saved = isExternalAbort ? null : returnSaved(reason);
     if (saved !== null) return saved;
     if (!isExternalAbort) publishStatus({ type: 'offline', path: cacheKey, reason });
-    throw new ApiError(isExternalAbort ? 'The request was cancelled.' : 'We could not refresh this information. You can retry when the connection is restored.', 0, error || lastTransportError);
+    throw new ApiError(isExternalAbort ? 'The request was cancelled.' : `${reason} Please check your connection and try again.`, 0, error || lastTransportError);
   } finally {
     globalThis.clearTimeout(timeoutId);
     externalSignal?.removeEventListener?.('abort', onExternalAbort);
@@ -163,6 +167,7 @@ export async function request(path, options = {}) {
       publishStatus({ type: 'offline', path: cacheKey, reason: `The service returned ${response.status}.` });
     } else {
       publishStatus({ type: 'fresh', path: cacheKey });
+      if (response.status === 401 && readToken()) clearToken(); // the sign-in ran out
     }
     throw new ApiError(detail || 'This information could not be refreshed just now. Please retry.', response.status, { detail, payload });
   }
@@ -177,6 +182,7 @@ export const api = {
   get: (path, options = {}) => request(path, options),
   post: (path, body, options = {}) => request(path, { ...options, method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) }),
   patch: (path, body, options = {}) => request(path, { ...options, method: 'PATCH', body: body === undefined ? undefined : JSON.stringify(body) }),
+  delete: (path, options = {}) => request(path, { ...options, method: 'DELETE' }),
   postForm: (path, formData, options = {}) => request(path, { ...options, method: 'POST', body: formData }),
 };
 

@@ -1,4 +1,4 @@
-"""Small, dependency-free HS256 access tokens for the first-party API."""
+"""Small, dependency-free signed tokens (HS256) for the authority workspace."""
 from __future__ import annotations
 
 import base64
@@ -19,35 +19,49 @@ def _b64decode(value: str) -> bytes:
     return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
 
 
-def create_access_token(user_id: int, email: str, role: str) -> tuple[str, int]:
-    if not settings.jwt_secret or len(settings.jwt_secret) < 32:
-        raise RuntimeError("JWT_SECRET must contain at least 32 characters before authentication can be enabled.")
-    now = int(time.time())
-    ttl = max(5, int(settings.jwt_ttl_minutes)) * 60
-    header = {"alg": "HS256", "typ": "JWT"}
-    payload = {"sub": str(user_id), "email": email, "role": role, "iat": now, "exp": now + ttl}
-    unsigned = f"{_b64encode(json.dumps(header, separators=(',', ':')).encode())}.{_b64encode(json.dumps(payload, separators=(',', ':')).encode())}"
-    signature = hmac.new(settings.jwt_secret.encode(), unsigned.encode(), hashlib.sha256).digest()
-    return f"{unsigned}.{_b64encode(signature)}", ttl
+def _signing_key() -> bytes | None:
+    """AUTH_SECRET if set, otherwise a key derived from the password, so changing the password signs everyone out."""
+    if len(settings.auth_secret.strip()) >= 32:
+        return settings.auth_secret.strip().encode()
+    if settings.authority_password.strip():
+        return hashlib.pbkdf2_hmac("sha256", settings.authority_password.strip().encode(), b"urbansaarthi-authority-token", 200_000)
+    return None
+
+
+_key_cache: dict[tuple[str, str], bytes | None] = {}
+
+
+def _key() -> bytes | None:
+    inputs = (settings.auth_secret, settings.authority_password)
+    if inputs not in _key_cache:
+        _key_cache.clear()
+        _key_cache[inputs] = _signing_key()
+    return _key_cache[inputs]
+
+
+def create_access_token(subject: str, role: str) -> tuple[str, int]:
+    key = _key()
+    if key is None:
+        raise RuntimeError("Set AUTHORITY_PASSWORD before creating sign-in tokens.")
+    now, ttl = int(time.time()), max(5, int(settings.auth_session_minutes)) * 60
+    header = _b64encode(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
+    payload = _b64encode(json.dumps({"sub": subject, "role": role, "iat": now, "exp": now + ttl}, separators=(",", ":")).encode())
+    signature = hmac.new(key, f"{header}.{payload}".encode(), hashlib.sha256).digest()
+    return f"{header}.{payload}.{_b64encode(signature)}", ttl
 
 
 def decode_access_token(token: str) -> dict[str, Any] | None:
-    if not settings.jwt_secret or len(settings.jwt_secret) < 32:
+    key = _key()
+    if key is None:
         return None
     try:
-        encoded_header, encoded_payload, encoded_signature = token.split(".", 2)
-        header = json.loads(_b64decode(encoded_header))
-        if header.get("alg") != "HS256" or header.get("typ") != "JWT":
+        header, payload, signature = token.split(".", 2)
+        if json.loads(_b64decode(header)).get("alg") != "HS256":
             return None
-        unsigned = f"{encoded_header}.{encoded_payload}"
-        expected = hmac.new(settings.jwt_secret.encode(), unsigned.encode(), hashlib.sha256).digest()
-        if not hmac.compare_digest(expected, _b64decode(encoded_signature)):
+        expected = hmac.new(key, f"{header}.{payload}".encode(), hashlib.sha256).digest()
+        if not hmac.compare_digest(expected, _b64decode(signature)):
             return None
-        payload = json.loads(_b64decode(encoded_payload))
-        if int(payload.get("exp", 0)) <= int(time.time()):
-            return None
-        if not str(payload.get("sub", "")).isdigit():
-            return None
-        return payload
-    except (ValueError, TypeError, json.JSONDecodeError, UnicodeDecodeError):
+        data = json.loads(_b64decode(payload))
+        return data if int(data.get("exp", 0)) > int(time.time()) else None
+    except (ValueError, TypeError, AttributeError, UnicodeDecodeError):
         return None

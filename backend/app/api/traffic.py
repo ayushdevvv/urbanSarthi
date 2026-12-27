@@ -11,8 +11,11 @@ from app.dependencies import require_ingestion_access, require_roles
 from app.models import Junction, TrafficObservation, CityCluster
 from app.schemas import JunctionCreateIn, JunctionOut, TrafficObservationIn, TrafficObservationOut
 from app.services.common import audit, utc_now
+from app.services.osm_lookup import area_key, nearest_named_roads, overpass_elements
+from app.services.rate_limit import limit_requests
 from app.services.predictions import maybe_refresh_forecasts
-from app.services.traffic_simulation import get_simulation_snapshot, get_simulation_scenario, apply_signal_plan_to_scenario
+from app.services.traffic_simulation import get_simulation_snapshot, get_simulation_scenario
+from app.services.signal_comparison import SimulationUnavailable, compare_custom_plan, comparison_summaries, load_comparisons, sumo_available
 
 router = APIRouter(prefix="/traffic", tags=["Traffic intelligence"])
 
@@ -69,51 +72,50 @@ def _closest_point_on_road(latitude: float, longitude: float, geometry: list[dic
 
 def _osm_road_candidates(latitude: float, longitude: float, radius_m: int) -> list[dict]:
     query = (
-        f"[out:json][timeout:12];way(around:{radius_m},{latitude},{longitude})"
+        f"[out:json][timeout:8];way(around:{radius_m},{latitude},{longitude})"
         f"[\"highway\"~\"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service)$\"]"
-        f"[\"name\"];out body geom qt 70;"
+        f"[\"name\"];out body geom qt 160;"
     )
-    for endpoint in ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"):
+    elements = overpass_elements(query, area_key("roads", latitude, longitude, radius_m), budget_seconds=9.0)
+    roads: list[dict] = []
+    seen: set[str] = set()
+    for element in elements:
         try:
-            response = httpx.post(endpoint, data={"data": query}, headers={"User-Agent": "UrbanSaarthi/1.0 (nearby traffic)"}, timeout=6.5)
-            response.raise_for_status()
-            elements = response.json().get("elements", [])
-            roads = []
-            seen = set()
-            for element in elements:
-                tags = element.get("tags") or {}
-                name = str(tags.get("name") or "").strip()
-                if not name:
+            tags = element.get("tags") or {}
+            name = str(tags.get("name") or "").strip()
+            if not name:
+                continue
+            # Use the closest mapped point on the road, not the centre of the entire OSM way
+            # (which can be kilometres away for long roads).
+            closest = _closest_point_on_road(latitude, longitude, element.get("geometry") or [])
+            if closest is None:
+                center = element.get("center") or {}
+                lat, lon = center.get("lat"), center.get("lon")
+                if lat is None or lon is None:
                     continue
-                # Use the closest mapped point on the road, not the centre of
-                # the entire OSM way (which can be kilometres away for long roads).
-                geometry = element.get("geometry") or []
-                closest = _closest_point_on_road(latitude, longitude, geometry)
-                if closest is None:
-                    center = element.get("center") or {}
-                    lat, lon = center.get("lat"), center.get("lon")
-                    if lat is None or lon is None:
-                        continue
-                    distance = _distance_meters(latitude, longitude, float(lat), float(lon))
-                    closest = (distance, float(lat), float(lon))
-                distance, lat, lon = closest
-                if distance > radius_m:
-                    continue
-                key = name.casefold()
-                if key in seen:
-                    continue
-                seen.add(key)
-                roads.append({
-                    "id": f"osm-road-{element.get('id')}", "road_name": name,
-                    "road_type": tags.get("highway"), "latitude": lat, "longitude": lon,
-                    "distance_meters": round(distance),
-                })
-            roads.sort(key=lambda item: item["distance_meters"])
-            if roads:
-                return roads[:10]
-        except (httpx.HTTPError, ValueError, TypeError, KeyError):
+                closest = (_distance_meters(latitude, longitude, float(lat), float(lon)), float(lat), float(lon))
+            distance, lat, lon = closest
+            if distance > radius_m or name.casefold() in seen:
+                continue
+            seen.add(name.casefold())
+            roads.append({
+                "id": f"osm-road-{element.get('id')}", "road_name": name, "road_type": tags.get("highway"),
+                "latitude": lat, "longitude": lon, "distance_meters": round(distance),
+            })
+        except (ValueError, TypeError, KeyError):
             continue
-    return []
+    if not roads:
+        for item in nearest_named_roads(latitude, longitude, radius_m):
+            distance = _distance_meters(latitude, longitude, item["latitude"], item["longitude"])
+            if distance <= radius_m:
+                roads.append({
+                    "id": f"osrm-road-{len(roads) + 1}", "road_name": item["name"], "road_type": None,
+                    "latitude": item["latitude"], "longitude": item["longitude"], "distance_meters": round(distance),
+                })
+    # Main roads first within each distance band, because that is where people look for jams.
+    rank = {"motorway": 0, "trunk": 0, "primary": 0, "secondary": 1, "tertiary": 1}
+    roads.sort(key=lambda item: (item["distance_meters"] // 700, rank.get(item["road_type"], 2), item["distance_meters"]))
+    return roads[:12]
 
 
 def _tomtom_road_flow(road: dict) -> dict | None:
@@ -123,7 +125,7 @@ def _tomtom_road_flow(road: dict) -> dict | None:
         response = httpx.get(
             "https://api.tomtom.com/traffic/services/4/flowSegmentData/relative/10/json",
             params={"point": f"{road['latitude']},{road['longitude']}", "key": settings.tomtom_api_key},
-            timeout=8.0,
+            timeout=5.0,
         )
         response.raise_for_status()
         payload = response.json().get("flowSegmentData") or {}
@@ -155,8 +157,8 @@ def nearby_road_traffic(
     osm_roads = _osm_road_candidates(latitude, longitude, radius_m)
     if settings.tomtom_api_key and osm_roads:
         measured = []
-        with ThreadPoolExecutor(max_workers=5) as pool:
-            futures = [pool.submit(_tomtom_road_flow, road) for road in osm_roads[:8]]
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            futures = [pool.submit(_tomtom_road_flow, road) for road in osm_roads[:10]]
             for future in as_completed(futures):
                 result = future.result()
                 if result:
@@ -244,6 +246,9 @@ def nearby_road_traffic(
         "roads": roads, "count": len(roads), "radius_m": radius_m,
         "provider": "UrbanSaarthi junction observations" if measured else "OpenStreetMap",
         "generated_at": utc_now().isoformat(),
+        "message": None if measured else (
+            "Road names are from OpenStreetMap. Live speeds are not available here right now." if roads
+            else "The map service did not answer. Try again in a minute, or search for a nearby landmark."),
     }
 
 
@@ -296,22 +301,30 @@ def traffic_simulation_scenario(minutes: int = Query(default=60, ge=15, le=60), 
     return get_simulation_scenario(minutes=minutes, step_minutes=step_minutes, scenario=scenario)
 
 
-@router.post("/simulation/plan-scenario")
-def traffic_simulation_plan_scenario(payload: dict = Body(...)):
-    """Apply a selected Digital Twin signal plan to the traffic what-if timeline."""
-    minutes = max(15, min(60, int(payload.get("minutes", 60))))
-    step_minutes = max(1, min(15, int(payload.get("step_minutes", 5))))
-    scenario = payload.get("scenario", "baseline")
-    if scenario not in {"baseline", "demand_surge", "signal_priority"}:
-        raise HTTPException(status_code=422, detail="Unsupported traffic scenario.")
-    signal_plan = payload.get("signal_plan")
-    if not isinstance(signal_plan, dict):
-        raise HTTPException(status_code=422, detail="A signal_plan object is required.")
+@router.get("/simulation/signal-plans")
+def signal_plan_results(include_playback: bool = False):
+    """Measured results of the twelve preset plans against fixed 42/42 timing."""
+    if include_playback:
+        return {**load_comparisons(), "custom_plans_available": sumo_available()}
+    data = load_comparisons()
+    return {
+        **{key: data[key] for key in ("engine", "network", "baseline_plan", "runs_per_arm", "warmup_minutes", "minutes", "vehicle_mix", "demand")},
+        "plans": comparison_summaries(), "custom_plans_available": sumo_available(),
+    }
+
+
+@router.post("/simulation/plan-scenario", dependencies=[Depends(limit_requests("plan-simulation", 10, 600))])
+def simulate_custom_plan(payload: dict = Body(...)):
+    """Run someone's own signal timings in SUMO next to fixed 42/42 timing."""
+    plan = payload.get("signal_plan")
+    if not isinstance(plan, dict) or not isinstance(plan.get("phases"), list):
+        raise HTTPException(status_code=422, detail="Send a signal_plan with its phases.")
     try:
-        base = get_simulation_scenario(minutes=minutes, step_minutes=step_minutes, scenario=scenario)
-        return apply_signal_plan_to_scenario(base, signal_plan)
+        return compare_custom_plan(plan["phases"], str(payload.get("demand") or "balanced_busy"))
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except SimulationUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.get("/junctions", response_model=list[JunctionOut])
