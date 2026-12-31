@@ -8,6 +8,8 @@ import { AQI_BANDS, aqiBand, subIndex } from '../../services/cpcb.js';
 import { formatDateTime } from '../../utils/format.js';
 
 const STREET = 0.001, REGION = 0.4;      // about 100 m, and the real grid of the air model (about 40 km)
+// A GPS module can send 0,0 or half a position before it has a proper fix. One such point used to stretch the map to Africa.
+const inIndia = (lat, lon) => lat > 6 && lat < 38 && lon > 68 && lon < 98;
 const bandOf = (pm) => aqiBand(subIndex('PM2.5', pm));
 
 function Fit({ cells, centre, zoom }) {
@@ -29,18 +31,18 @@ export default function PollutionHeatmapPage() {
   useEffect(() => {
     let alive = true;
     const quick = { timeoutMs: 12000, fallbackGraceMs: 0 };
-    Promise.allSettled([api.get('/iot/replay?limit=1000', quick), api.get('/mobile-intelligence/heatmap?hours=720&limit=3000', quick)]).then(([replay, mobile]) => {
+    Promise.allSettled([api.get('/iot/replay?limit=1000', quick), api.get('/mobile-intelligence/heatmap?hours=168&limit=3000', quick)]).then(([replay, mobile]) => {
       if (!alive) return;
       const bins = new Map();
       ((replay.status === 'fulfilled' && replay.value.readings) || []).forEach((item) => {
         const { latitude, longitude, pm25_ug_m3: pm } = item.reading;
-        if (typeof latitude !== 'number' || typeof longitude !== 'number' || pm == null) return;
+        if (typeof latitude !== 'number' || typeof longitude !== 'number' || pm == null || !inIndia(latitude, longitude)) return;
         const lat = Math.round(latitude / STREET) * STREET, lon = Math.round(longitude / STREET) * STREET, id = `${lat.toFixed(3)},${lon.toFixed(3)}`;
         const bin = bins.get(id) || { id, lat, lon, sum: 0, count: 0, at: item.received_at };
         bin.sum += pm; bin.count += 1; bin.at = item.received_at; bins.set(id, bin);
       });
       const cells = [...bins.values()].map((bin) => ({ id: bin.id, bounds: box(bin.lat, bin.lon, STREET), pm: bin.sum / bin.count, count: bin.count, at: bin.at }));
-      ((mobile.status === 'fulfilled' && mobile.value.cells) || []).forEach((cell) => { if (cell.center && cell.pm25_mean_ugm3 != null) cells.push({ id: cell.cell_id, bounds: box(cell.center.latitude, cell.center.longitude, STREET * 2), pm: Number(cell.pm25_mean_ugm3), count: cell.sample_count, at: cell.latest_observation_at }); });
+      ((mobile.status === 'fulfilled' && mobile.value.cells) || []).forEach((cell) => { if (cell.center && cell.pm25_mean_ugm3 != null && inIndia(cell.center.latitude, cell.center.longitude)) cells.push({ id: cell.cell_id, bounds: box(cell.center.latitude, cell.center.longitude, STREET * 2), pm: Number(cell.pm25_mean_ugm3), count: cell.sample_count, at: cell.latest_observation_at }); });
       setStreet(cells);
       if (!cells.length) setView('region');
     });

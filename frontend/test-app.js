@@ -7,7 +7,7 @@ import { build } from 'vite';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const out = path.join(root, 'node_modules', '.app-test');
-await build({ root, logLevel: 'error', configFile: false, publicDir: false, build: { ssr: true, outDir: out, emptyOutDir: true, rollupOptions: { input: { metro: 'src/services/metroPlanner.js', cpcb: 'src/services/cpcb.js', air: 'src/services/airQuality.js', plans: 'src/services/signalPlans.js', routes: 'src/services/routeOptions.js', format: 'src/utils/format.js', hindi: 'src/context/translationRuntime.js', client: 'src/services/api/client.js', roads: 'src/services/gridRoads.js' }, preserveEntrySignatures: 'exports-only', output: { entryFileNames: '[name].mjs', chunkFileNames: '[name].mjs' } } } });
+await build({ root, logLevel: 'error', configFile: false, publicDir: false, build: { ssr: true, outDir: out, emptyOutDir: true, rollupOptions: { input: { metro: 'src/services/metroPlanner.js', cpcb: 'src/services/cpcb.js', air: 'src/services/airQuality.js', plans: 'src/services/signalPlans.js', routes: 'src/services/routeOptions.js', routing: 'src/services/publicRouting.js', format: 'src/utils/format.js', hindi: 'src/context/translationRuntime.js', client: 'src/services/api/client.js', roads: 'src/services/gridRoads.js' }, preserveEntrySignatures: 'exports-only', output: { entryFileNames: '[name].mjs', chunkFileNames: '[name].mjs' } } } });
 const load = (name) => import(pathToFileURL(path.join(out, `${name}.mjs`)));
 const memory = new Map();
 const storage = { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v), removeItem: (k) => memory.delete(k) };
@@ -15,7 +15,7 @@ Object.assign(globalThis, { localStorage: storage, sessionStorage: storage });
 let count = 0;
 const test = async (name, run) => { await run(); count += 1; console.log(`✓ ${name}`); };
 
-const metro = await load('metro'), cpcb = await load('cpcb'), air = await load('air'), plans = await load('plans'), routes = await load('routes'), format = await load('format'), hindi = await load('hindi'), client = await load('client'), roads = await load('roads');
+const metro = await load('metro'), cpcb = await load('cpcb'), air = await load('air'), plans = await load('plans'), routes = await load('routes'), format = await load('format'), hindi = await load('hindi'), client = await load('client'), roads = await load('roads'), routing = await load('routing');
 
 await test('metro: direct, interchange and wrong-city journeys', () => {
   const direct = metro.planMetroJourney('Rajiv Chowk', 'Akshardham').options[0];
@@ -60,6 +60,28 @@ await test('a slow server gets the full time the page allows', async () => {
   globalThis.dispatchEvent = () => true; globalThis.location = { pathname: '/' };
   globalThis.fetch = (url, { signal, headers }) => new Promise((resolve, reject) => { assert.ok(headers.get('X-Visitor-ID')); signal.addEventListener('abort', () => reject(signal.reason)); setTimeout(() => resolve(new Response('{"ok":true}', { headers: { 'content-type': 'application/json' } })), 900); });
   assert.deepEqual(await client.api.get('/traffic/nearby-roads?x=1', { timeoutMs: 5000, fallbackGraceMs: 0 }), { ok: true });
+});
+// Real answers from the Valhalla router for Charbagh to Hazratganj, saved on 31 December 2026.
+const saved = JSON.parse(fs.readFileSync(path.join(root, 'test-routes.json'), 'utf8'));
+await test('routes: options 2 and 3 never drive into a dead end and back', async () => {
+  const trip = ({ time, length, shape }) => ({ trip: { legs: [{ shape }], summary: { time, length } } });
+  let avoided = 0;
+  globalThis.fetch = async (url, options = {}) => {
+    const answer = (body) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+    if (!String(url).includes('valhalla')) return new Response('{}', { status: 503 });
+    const body = JSON.parse(options.body);
+    if (body.exclude_locations) { avoided += 1; return answer(trip(avoided % 2 ? saved.round1 : saved.round2)); }
+    return answer(trip(body.locations.length > 2 ? saved.spur : saved.best));
+  };
+  const from = { latitude: 26.83242, longitude: 80.9231122, label: 'Charbagh' }, to = { latitude: 26.8475285, longitude: 80.9432003, label: 'Hazratganj' };
+  const list = await routes.planRoutes({ from, to, vehicle: 'car', preference: 'fastest' });
+  assert.deepEqual(list.map((route) => Math.round(route.duration_seconds)), [735, 762, 1002]);
+  list.forEach((route) => assert.ok(routing.doubledBackMeters(route) <= 60));
+});
+await test('air: the worst hour counts the night, the best hour is in the day', () => {
+  const forecast = Array.from({ length: 25 }, (_, i) => ({ time: `2026-12-${i < 6 ? 27 : 28}T${String((18 + i) % 24).padStart(2, '0')}:00+05:30`, pm25: [100, 112, 123, 130, 140, 146, 151, 156, 157, 153, 145, 136, 129, 125, 117, 111, 102, 81, 63, 54, 48, 47, 53, 68, 85][i] }));
+  const hours = air.bestOutdoorHours(forecast);
+  assert.equal(hours.worst.pm25, 157); assert.equal(hours.best.pm25, 47);
 });
 fs.rmSync(out, { recursive: true, force: true });
 console.log(`\n${count} checks passed`);

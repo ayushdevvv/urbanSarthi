@@ -227,6 +227,43 @@ function isDistinct(candidate, accepted) {
   });
 }
 
+/**
+ * Metres of the route that are driven twice, in opposite directions: into a side street and straight back out.
+ * That happens when a router is told to pass through a point that lies on a dead end.
+ */
+export function doubledBackMeters(route) {
+  const line = route?.geometry?.coordinates || [];
+  if (line.length < 2) return 0;
+  const step = Math.max(15, Number(route.distance_meters || 0) / 600);
+  const points = [line[0]];
+  let left = step;
+  for (let i = 1; i < line.length; i += 1) {
+    let from = line[i - 1], length = haversineMeters(from, line[i]);
+    while (length >= left && length > 0) {
+      const f = left / length;
+      from = [from[0] + (line[i][0] - from[0]) * f, from[1] + (line[i][1] - from[1]) * f];
+      points.push(from); length -= left; left = step;
+    }
+    left -= length;
+  }
+  const cos = Math.cos(line[0][1] * Math.PI / 180);
+  const heading = points.slice(1).map((p, i) => { const x = (p[0] - points[i][0]) * cos, y = p[1] - points[i][1], n = Math.hypot(x, y) || 1; return [x / n, y / n]; });
+  let doubled = 0;
+  for (let i = 0; i < heading.length; i += 1) {
+    for (let j = i + 1; j < heading.length; j += 1) {
+      if (heading[i][0] * heading[j][0] + heading[i][1] * heading[j][1] < -0.85 && haversineMeters(points[i], points[j + 1]) < step * 0.75) { doubled += step; break; }
+    }
+  }
+  return doubled;
+}
+const hasDeadEndDetour = (route) => doubledBackMeters(route) > 60;
+
+/** Points on the middle of a route. Asking the router to avoid one of them gives a real second way round. */
+function pointsToAvoid(route) {
+  const line = route?.geometry?.coordinates || [];
+  return line.length < 8 ? [] : [[0.5], [0.3], [0.7]].map((set) => set.map((f) => line[Math.round((line.length - 1) * f)]).map(([lon, lat]) => ({ lon, lat })));
+}
+
 function detourWaypoints(origin, destination) {
   const lat1 = Number(origin.latitude), lon1 = Number(origin.longitude);
   const lat2 = Number(destination.latitude), lon2 = Number(destination.longitude);
@@ -273,7 +310,8 @@ async function requestValhalla(origin, destination, mode, options = {}) {
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Client-Id': 'UrbanSaarthi' },
       body: JSON.stringify({
         locations, costing, units: 'kilometers', format: 'osrm', shape_format: 'geojson', directions_type: 'maneuvers',
-        alternates: options.via ? 0 : 3,
+        alternates: options.via || options.avoid ? 0 : 3,
+        ...(options.avoid ? { exclude_locations: options.avoid } : {}),
         ...(options.costingOptions ? { costing_options: { [costing]: options.costingOptions } } : {}),
       }),
     }));
@@ -317,11 +355,17 @@ export async function findPublicRoadRoutes({ origin, destination, mode = 'drivin
   const candidates = [];
   const addRoutes = (routes) => {
     for (const route of routes || []) {
-      if (isDistinct(route, candidates)) candidates.push(route);
       if (candidates.length >= 3) break;
+      if (isDistinct(route, candidates) && !(candidates.length && hasDeadEndDetour(route))) candidates.push(route);
     }
   };
   for (const item of primaryResults) if (item.status === 'fulfilled') addRoutes(item.value);
+
+  // Ask for a way round the middle of the best route first: it never adds a dead-end detour.
+  if (candidates.length && candidates.length < 3) {
+    const roundabouts = await Promise.allSettled(pointsToAvoid(candidates[0]).map((avoid) => requestValhalla(origin, destination, mode, { avoid })));
+    for (const item of roundabouts) if (item.status === 'fulfilled') addRoutes(item.value);
+  }
 
   // Valhalla alternates are best-effort. Try road-snapped via-points when the
   // initial engines provide too few materially different options.

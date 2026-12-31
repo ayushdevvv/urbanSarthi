@@ -1,5 +1,5 @@
 import { api } from './api/client.js';
-import { findPublicRoadRoutes } from './publicRouting.js';
+import { doubledBackMeters, findPublicRoadRoutes } from './publicRouting.js';
 
 // Tailpipe CO₂ in grams per km, from the fuel figures in backend/app/services/emissions.py.
 export const VEHICLES = {
@@ -45,6 +45,7 @@ export async function planRoutes({ from, to, vehicle, preference }) {
   const found = [...(server.status === 'fulfilled' ? server.value?.routes || [] : []), ...(direct.status === 'fulfilled' ? direct.value : [])].filter(isRoad);
   const kept = [];
   for (const route of found) {
+    if (kept.length && doubledBackMeters(route) > 60) continue;      // an extra option must not drive into a dead end and back
     const points = sample(route);
     const same = kept.some((other) => { const line = other.geometry.coordinates; return points.filter((p) => line.some((q) => metresBetween(p, q) <= 40)).length / points.length >= 0.95; });
     if (!same) kept.push(route);

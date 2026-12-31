@@ -39,12 +39,12 @@ export function readAirReport(payload) {
   };
 }
 
-/** The cleanest and dirtiest daytime hours (5 am to 10 pm) coming up. */
+/** The cleanest daytime hour (5 am to 10 pm), when people can go out, and the dirtiest hour of the whole day ahead, night included. */
 export function bestOutdoorHours(forecast) {
-  const day = forecast.slice(1).filter((row) => { const hour = Number(row.time.slice(11, 13)); return row.pm25 != null && hour >= 5 && hour <= 21; });
+  const ahead = forecast.slice(1).filter((row) => row.pm25 != null);
+  const day = ahead.filter((row) => { const hour = Number(row.time.slice(11, 13)); return hour >= 5 && hour <= 21; });
   if (day.length < 4) return null;
-  const sorted = [...day].sort((a, b) => a.pm25 - b.pm25);
-  return { best: sorted[0], worst: sorted[sorted.length - 1] };
+  return { best: day.reduce((a, b) => (b.pm25 < a.pm25 ? b : a)), worst: ahead.reduce((a, b) => (b.pm25 > a.pm25 ? b : a)) };
 }
 
 export async function loadAirReport(latitude, longitude) {

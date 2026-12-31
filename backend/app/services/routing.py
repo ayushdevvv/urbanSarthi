@@ -358,6 +358,41 @@ def _is_distinct_network_route(candidate: dict, accepted: list[dict]) -> bool:
     return True
 
 
+def _doubled_back_m(route: dict) -> float:
+    """Metres driven twice in opposite directions: into a dead end and straight back out.
+
+    Same rule as doubledBackMeters in frontend/src/services/publicRouting.js.
+    """
+    line = (route.get("geometry") or {}).get("coordinates") or []
+    if len(line) < 2:
+        return 0.0
+    step = max(15.0, float(route.get("distance_meters") or 0) / 600)
+    points, left = [tuple(line[0][:2])], step
+    for before, after in zip(line, line[1:]):
+        (lon, lat), (end_lon, end_lat) = before[:2], after[:2]
+        length = haversine_m(lat, lon, end_lat, end_lon)
+        while length >= left > 0 and length > 0:
+            part = left / length
+            lon, lat = lon + (end_lon - lon) * part, lat + (end_lat - lat) * part
+            points.append((lon, lat))
+            length, left = length - left, step
+        left -= length
+    cos_lat = math.cos(math.radians(line[0][1]))
+    headings = []
+    for (lon1, lat1), (lon2, lat2) in zip(points, points[1:]):
+        x, y = (lon2 - lon1) * cos_lat, lat2 - lat1
+        size = math.hypot(x, y) or 1.0
+        headings.append((x / size, y / size))
+    doubled = 0.0
+    for i, (x1, y1) in enumerate(headings):
+        for j in range(i + 1, len(headings)):
+            x2, y2 = headings[j]
+            if x1 * x2 + y1 * y2 < -0.85 and haversine_m(points[i][1], points[i][0], points[j + 1][1], points[j + 1][0]) < step * 0.75:
+                doubled += step
+                break
+    return doubled
+
+
 def _detour_waypoints(origin: tuple[float, float], dest: tuple[float, float]) -> list[tuple[float, float]]:
     """Generate candidate via-points either side of the direct corridor.
 
@@ -405,6 +440,9 @@ def _network_routes(mode: str, origin: tuple[float, float], dest: tuple[float, f
 
     def add_batch(batch: list[dict] | None) -> None:
         for route in batch or []:
+            # An extra option must not drive into a dead end and back out again.
+            if candidates and _doubled_back_m(route) > 60:
+                continue
             if _is_distinct_network_route(route, candidates):
                 candidates.append(route)
                 if len(candidates) >= 3:
@@ -454,6 +492,13 @@ def _network_routes(mode: str, origin: tuple[float, float], dest: tuple[float, f
                 lambda: _valhalla_routes(mode, origin, dest, alternates=0, costing_override="auto_shorter", strategy_label="Shorter distance"),
                 lambda: _valhalla_routes(mode, origin, dest, alternates=0, costing_options={"use_distance": 0.72}, strategy_label="Distance-balanced"),
             ])
+        # Avoiding a point in the middle of the best route gives a real second way round.
+        jobs.extend([
+            (lambda point=point: _valhalla_routes(
+                mode, origin, dest, alternates=0, exclude_locations=[point], strategy_label="Another way round"
+            ))
+            for point in _sample_route_points(candidates[0], (0.5, 0.3, 0.7))
+        ])
         # Four offset waypoints explore both nearby streets and a wider arterial.
         # The server snaps each waypoint to its actual road graph.
         vias = _detour_waypoints(origin, dest)[:4]
