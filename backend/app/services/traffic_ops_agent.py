@@ -58,7 +58,7 @@ def run_forecast(scenario: str = "baseline", report: dict[str, Any] | None = Non
     return result
 
 
-def run_ops_agent(report: dict[str, Any], prompt: str = "Analyze this traffic clip, draft a safe signal plan, and run a 60-minute forecast.", scenario: str = "baseline", cycle_seconds: int = 90) -> dict[str, Any]:
+def run_ops_agent(report: dict[str, Any], prompt: str = "Analyze this traffic clip, draft a safe signal plan, and run a 60-minute forecast.", scenario: str = "baseline", cycle_seconds: int = 90, use_llm: bool = True) -> dict[str, Any]:
     """Run actual LangGraph tool-calling when Groq credentials are configured.
 
     All tools are read-only/analytical. Approval and real-world dispatch stay outside the agent.
@@ -68,7 +68,7 @@ def run_ops_agent(report: dict[str, Any], prompt: str = "Analyze this traffic cl
     model = os.getenv("GROQ_MODEL", settings.groq_model).strip() or "openai/gpt-oss-120b"
     api_key = (os.getenv("GROQ_API_KEY", "") or settings.groq_api_key).strip()
 
-    if api_key:
+    if api_key and use_llm:
         try:
             from langchain_core.tools import tool
             from langchain_groq import ChatGroq
@@ -159,14 +159,18 @@ def run_ops_agent(report: dict[str, Any], prompt: str = "Analyze this traffic cl
     )}
     tool_results["draft_signal_timing"] = build_draft_phases(report, cycle_seconds)
     tool_results["run_60_minute_traffic_forecast"] = run_forecast(scenario, report=report, cycle_seconds=cycle_seconds, phases=tool_results["draft_signal_timing"].get("phases"))
-    summary = tool_results["run_60_minute_traffic_forecast"].get("summary", {})
+    forecast = tool_results["run_60_minute_traffic_forecast"]
+    summary = forecast.get("summary", {})
+    wait = (forecast.get("traffic_comparison") or {}).get("average_wait_seconds") or {}
+    outcome = (f"In the simulated hour the average wait went from {wait['baseline']:.0f} s with today's timing to {wait['proposed']:.0f} s with the draft."
+               if wait.get("baseline") is not None and wait.get("proposed") is not None else
+               f"The 60-minute scenario reports queue change {summary.get('queue_change_vs_baseline_percent', summary.get('queue_change_percent', 'n/a'))}%.")
     response = (
-        f"Reviewed {report.get('total_vehicles', 0)} tracked/estimated vehicles across "
-        f"{(report.get('video') or {}).get('sampled_frames', 0)} sampled frames. "
+        f"Read a count of {report.get('total_vehicles', 0)} vehicles. "
         f"Estimated tailpipe emissions using {tool_results['calculate_video_emissions'].get('factor_version')} factors. "
-        f"Created a {'calibrated emissions-aware' if tool_results['draft_signal_timing'].get('optimized') else 'equal-split'} "
-        f"{tool_results['draft_signal_timing']['cycle_seconds']}s draft. "
-        f"The 60-minute scenario reports queue change {summary.get('queue_change_vs_baseline_percent', summary.get('queue_change_percent', 'n/a'))}%. "
+        f"Drafted a {tool_results['draft_signal_timing']['cycle_seconds']}-second cycle "
+        f"{'that gives the busier road more green time' if tool_results['draft_signal_timing'].get('optimized') else 'with equal green time, because the roads were not marked'}. "
+        f"{outcome} "
         "The plan is not deployed; operator review is required."
     )
     return {

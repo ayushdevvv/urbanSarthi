@@ -3,15 +3,18 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
+import json
 import secrets
 import uuid
 from math import floor, cos, radians
 from statistics import mean, median
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, select, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.api.field_live import ONLINE_SECONDS
 from app.core.config import settings
 from app.db import get_db
 from app.models import MobileDevice, MobileTelemetry, MobileGridAggregate, SensitiveAsset, MobileIntervention
@@ -45,6 +48,35 @@ def _authenticated_device(device_id: str | None, key: str | None, db: Session) -
 
 def _utc(value: datetime) -> datetime:
     return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+
+
+# The Device setup page opens on the whole of Lucknow, 0.2 by 0.2 degrees: about 40,500 cells.
+MAX_COVERAGE_CELLS = 45000
+
+
+def _simple_feed(db: Session, now: datetime, known: set[str]) -> tuple[list[dict], int]:
+    """Nodes that post to /iot/telemetry instead of registering here, and their readings in the last 24 hours."""
+    try:
+        last = db.execute(text("SELECT f.device_id, f.received_at, f.payload FROM field_live f JOIN (SELECT device_id, MAX(id) AS id FROM field_live GROUP BY device_id) x ON f.id = x.id")).all()
+        recent = db.scalar(text("SELECT COUNT(*) FROM field_live WHERE received_at >= :since"), {"since": (now - timedelta(hours=24)).isoformat()}) or 0
+    except SQLAlchemyError:      # a server that has never had this kind of node
+        db.rollback()
+        return [], 0
+    nodes = []
+    for device_id, received_at, payload in last:
+        if device_id in known:
+            continue
+        reading, seen = json.loads(payload), _utc(datetime.fromisoformat(received_at))
+        age = max(0, int((now - seen).total_seconds()))
+        usable = lambda name: reading.get(name) if isinstance(reading.get(name), (int, float)) and 0 <= reading[name] <= 1000 else None
+        nodes.append({
+            "device_id": device_id, "vehicle_id": "no vehicle set", "vehicle_type": "sensor_node", "display_name": device_id, "sensor_model": "SPS30", "firmware_version": None,
+            "is_active": True, "is_claimed": True, "setup_ap_ssid": None, "status": "online" if age <= ONLINE_SECONDS else "offline",
+            "last_seen_at": seen.isoformat(), "last_telemetry_at": seen.isoformat(), "seconds_since_heartbeat": age, "location": None,
+            "latest_reading": {"observed_at": seen.isoformat(), "received_at": seen.isoformat(), "pm25_ugm3": usable("pm25_ug_m3"), "pm10_ugm3": usable("pm10_ug_m3"), "temperature_c": reading.get("temperature_c"), "humidity_percent": reading.get("humidity_percent", reading.get("humidity_pct")), "quality_flags": []},
+            "battery_voltage": None, "signal_rssi": None, "calibration_status": "uncalibrated", "sampling_interval_seconds": 5,
+        })
+    return nodes, recent
 
 
 def _bucket(value: datetime) -> datetime:
@@ -254,13 +286,14 @@ def ingest_batch(payload: TelemetryBatchIn, x_device_id: str | None = Header(Non
 @router.get("/overview")
 def overview(db: Session = Depends(get_db)):
     now = utc_now(); devices = list(db.scalars(select(MobileDevice)))
-    statuses = [_device_view(item, now) for item in devices]; since = now - timedelta(hours=24)
+    simple, simple_count = _simple_feed(db, now, {item.device_id for item in devices})
+    statuses = [_device_view(item, now) for item in devices] + simple; since = now - timedelta(hours=24)
     count = db.scalar(select(func.count(MobileTelemetry.id)).where(MobileTelemetry.observed_at >= since)) or 0
     last = db.scalar(select(func.max(MobileTelemetry.observed_at)))
     cells = db.scalar(select(func.count(func.distinct(MobileGridAggregate.cell_id))).where(MobileGridAggregate.window_start >= since)) or 0
     open_items = db.scalar(select(func.count(MobileIntervention.id)).where(MobileIntervention.status != "resolved")) or 0
-    return {"generated_at": now.isoformat(), "fleet": {"registered": len(devices), "online": sum(x["status"] == "online" for x in statuses), "offline": sum(x["status"] != "online" for x in statuses)},
-        "environment": {"observations_24h": count, "observed_grid_cells_24h": cells, "last_observation_at": _utc(last).isoformat() if last else None},
+    return {"generated_at": now.isoformat(), "fleet": {"registered": len(statuses), "online": sum(x["status"] == "online" for x in statuses), "offline": sum(x["status"] != "online" for x in statuses)},
+        "environment": {"observations_24h": count + simple_count, "observed_grid_cells_24h": cells, "last_observation_at": _utc(last).isoformat() if last else None},
         "operations": {"open_interventions": open_items}, "official_aqi": False}
 
 
@@ -309,6 +342,7 @@ def vehicles(db: Session = Depends(get_db)):
                 "calibration_status": sample.calibration_status,
             }
         devices.append(view)
+    devices.extend(_simple_feed(db, now, {device.device_id for device in rows})[0])
     return {"generated_at": now.isoformat(), "vehicles": devices}
 
 
@@ -369,8 +403,8 @@ def coverage(min_latitude: float | None = Query(None, ge=-90, le=90), min_longit
         lat0, lat1 = floor(min_latitude / GRID_DEGREES), floor(max_latitude / GRID_DEGREES)
         lon0, lon1 = floor(min_longitude / GRID_DEGREES), floor(max_longitude / GRID_DEGREES)
         grid_span = (lat1-lat0+1) * (lon1-lon0+1)
-        if grid_span > 25000:
-            raise HTTPException(413, "Choose a smaller city-zone bounding box; this request spans over 25,000 grid cells.")
+        if grid_span > MAX_COVERAGE_CELLS:
+            raise HTTPException(413, f"Choose a smaller area; this one covers over {MAX_COVERAGE_CELLS:,} grid cells.")
         for yi in range(lat0, lat1+1):
             for xi in range(lon0, lon1+1):
                 cell = f"{yi}:{xi}"

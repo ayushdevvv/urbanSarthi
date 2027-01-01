@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import BrandMark from '../components/shared/BrandMark.jsx';
+import './not-found.css';
 
 export default function NotFoundPage({ inside = false }) {
   const { pathname } = useLocation();

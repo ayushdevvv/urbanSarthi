@@ -117,6 +117,7 @@ def analyze_image(raw: bytes, confidence: float = 0.25) -> dict[str, Any]:
         "mode": "model",
         "model": "YOLO11",
         "image_size": {"width": original_size[0], "height": original_size[1]},
+        "analysed_size": {"width": image.size[0], "height": image.size[1]},  # the boxes below use this size
         "counts": counts,
         "total_vehicles": total,
         "total_detections": len(detections),

@@ -13,7 +13,7 @@ from typing import Any
 
 import httpx
 
-from app.services.cpcb_aqi import indian_aqi
+from app.services.cpcb_aqi import CATEGORIES, category_index, indian_aqi, sub_index
 
 CITIES = [
     {"name": "Delhi NCR", "lat_range": (28.2, 28.9), "lon_range": (76.8, 77.7)},
@@ -117,7 +117,8 @@ def _extract_origin_destination(query: str, lat: float, lon: float, dest_lat: fl
         dest_text = match.group(1) if match else None
         if not dest_text:
             match = re.fullmatch(r"([\w .,'-]{2,60}?)\s+to\s+([\w .,'-]{2,60}?)[?.!]*", text, re.IGNORECASE)
-            origin_text, dest_text = (match.group(1), match.group(2)) if match else (None, None)
+            if match and not re.search(r"[.]\s|\b(is|are|am|was|has|have|can|could|should|will|would|do|does|i|you|he|she|they|it|what|when|why|how|want|need|safe)\b", match.group(1), re.IGNORECASE):
+                origin_text, dest_text = match.group(1), match.group(2)
     unknown, origin_name, dest_name = [], None, None
     if origin_text and origin_text.strip().lower() not in {"here", "my location", "me", "current location"}:
         place = find_place(origin_text, (lat, lon))
@@ -185,6 +186,36 @@ def get_aqi_snapshot(latitude: float, longitude: float) -> dict[str, Any]:
         "current": {"aqi": now["aqi"], "category": now["category"], "pm25_ug_m3": current.get("pm2_5"), "pm10_ug_m3": current.get("pm10"), "dominant_pollutant": now["main_pollutant"]},
         "in_6_hours": {"aqi": later["aqi"], "category": later["category"]} if later else None,
         "health_advice": now["advice"], "note": "Indian (CPCB) AQI worked out from a satellite-based model, not a street sensor.",
+    }
+
+
+def get_air_outlook(latitude: float, longitude: float, when: dict[str, Any] | None) -> dict[str, Any]:
+    """Expected Indian AQI for a stretch of hours, such as tomorrow morning. `when` comes from asked_time()."""
+    base = {"tool": "get_air_outlook", "latitude": latitude, "longitude": longitude, "generated_at": _utc_now()}
+    try:
+        response = httpx.get("https://air-quality-api.open-meteo.com/v1/air-quality", params={
+            "latitude": latitude, "longitude": longitude, "timezone": "Asia/Kolkata", "past_hours": 24, "forecast_hours": 72,
+            "hourly": "pm2_5,pm10,nitrogen_dioxide,sulphur_dioxide,ozone,carbon_monoxide",
+        }, headers={"User-Agent": "UrbanSaarthi/1.0"}, timeout=7.0)
+        response.raise_for_status()
+        hourly = response.json().get("hourly") or {}
+        times = [datetime.fromisoformat(value) for value in hourly["time"]]
+        if when:
+            hours = [i for i, time in enumerate(times) if time.date() == when["date"] and when["first"] <= time.hour <= when["last"] and i >= 24]
+        else:
+            hours = [24, 25, 26]
+        names = {"pm25": "pm2_5", "pm10": "pm10", "no2": "nitrogen_dioxide", "so2": "sulphur_dioxide", "o3": "ozone", "co": "carbon_monoxide"}
+        # CPCB's index is a 24-hour average, so take the 24 hours that end with this stretch.
+        aqi = indian_aqi({key: (hourly.get(field) or [])[max(0, hours[-1] - 23):hours[-1] + 1] for key, field in names.items()})
+        dust = {i: float(hourly["pm2_5"][i]) for i in hours if hourly["pm2_5"][i] is not None}
+        if not aqi or not dust:
+            raise ValueError("no forecast for those hours")
+    except (httpx.HTTPError, ValueError, TypeError, KeyError, IndexError):
+        return {**base, "available": False, "data_mode": "unavailable", "data_mode_label": "Air quality did not answer"}
+    daily, hour_band = CATEGORIES.index(aqi["category"]), category_index(sub_index("PM2.5", sum(dust.values()) / len(dust)))
+    return {
+        **base, "available": True, "data_mode": "live", "data_mode_label": "Air quality · Copernicus CAMS model", "aqi": aqi["aqi"], "category": aqi["category"],
+        "advice_band": max(daily, hour_band), "worse_than_day": hour_band > daily, "cleanest_hour": times[min(dust, key=dust.get)].hour if len(dust) > 1 else None,
     }
 
 

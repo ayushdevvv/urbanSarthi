@@ -1,5 +1,6 @@
 import { api } from './api/client.js';
-export async function quickTraffic(file, confidence) {
+import { busiestByRoad, countByRoad } from './roadAreas.js';
+export async function quickTraffic(file, confidence, areas = []) {
   const video = document.createElement('video');
   const url = URL.createObjectURL(file);
   video.muted = true; video.preload = 'auto'; video.src = url;
@@ -30,6 +31,6 @@ export async function quickTraffic(file, confidence) {
     if (!reports.length) throw new Error('Frame detector unavailable. No vehicle counts could be verified.');
     const best = reports.reduce((top, item) => (item.total_vehicles > top.total_vehicles ? item : top));
     const mean = Math.round(reports.reduce((sum, item) => sum + item.total_vehicles, 0) / reports.length * 10) / 10;
-    return {...best, mode:'video', video:{duration_seconds:duration, sampled_frames:reports.length, decoder:'browser frame extraction'}, peak_vehicles_in_frame:best.total_vehicles, mean_vehicles_per_sampled_frame:mean, tracking_ids_available:false, unique_count_method:'separate sampled frames', congestion_note:'Quick scan of a few real frames. Counts are vehicles visible at one moment, not the total that passed.'};
+    return {...best, ...(areas.length ? {approach_demand: busiestByRoad(reports.map((item) => countByRoad(item, areas)))} : {}), mode:'video', video:{duration_seconds:duration, sampled_frames:reports.length, decoder:'browser frame extraction'}, peak_vehicles_in_frame:best.total_vehicles, mean_vehicles_per_sampled_frame:mean, tracking_ids_available:false, unique_count_method:'separate sampled frames', congestion_note:'Quick scan of a few real frames. Counts are vehicles visible at one moment, not the total that passed.'};
   } finally { video.removeAttribute('src'); video.load(); URL.revokeObjectURL(url); }
 }

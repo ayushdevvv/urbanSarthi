@@ -179,3 +179,7 @@
 .ul-readable-lab :is(button,select,input:not([type=range])){min-height:44px}.ul-readable-lab .ul-agent-handoff-button{font-size:16px;line-height:1.5;min-height:48px}.ul-readable-lab .ul-agent-handoff h2{font-size:25px}.ul-readable-lab .ul-empty-evidence>b{font-size:19px}
 @media(max-width:650px){.ul-readable-lab :is(.ul-panel,.ul-agent-handoff){padding:16px}.ul-readable-lab .ul-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ul-readable-lab .ul-metric-card{padding:12px}.ul-readable-lab .ul-metric-card strong{font-size:24px}}
 @media(prefers-reduced-motion:reduce){.ul-readable-lab .ul-scan-illustration i{animation:none!important}}
+
+/* Dark mode: the page itself stayed white behind the dark panels. */
+.dark .main:has(.ul-lab),.dark .main:has(.ul-lab) .content,.dark .ul-lab{background:transparent!important}
+.dark .ul-lab .ul-calibration-details summary,.dark .ul-lab .ul-file-meta b{color:#d7dce3}

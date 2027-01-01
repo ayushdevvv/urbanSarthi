@@ -7,7 +7,7 @@ import { build } from 'vite';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const out = path.join(root, 'node_modules', '.app-test');
-await build({ root, logLevel: 'error', configFile: false, publicDir: false, build: { ssr: true, outDir: out, emptyOutDir: true, rollupOptions: { input: { metro: 'src/services/metroPlanner.js', cpcb: 'src/services/cpcb.js', air: 'src/services/airQuality.js', plans: 'src/services/signalPlans.js', routes: 'src/services/routeOptions.js', routing: 'src/services/publicRouting.js', format: 'src/utils/format.js', hindi: 'src/context/translationRuntime.js', client: 'src/services/api/client.js', roads: 'src/services/gridRoads.js' }, preserveEntrySignatures: 'exports-only', output: { entryFileNames: '[name].mjs', chunkFileNames: '[name].mjs' } } } });
+await build({ root, logLevel: 'error', configFile: false, publicDir: false, build: { ssr: true, outDir: out, emptyOutDir: true, rollupOptions: { input: { metro: 'src/services/metroPlanner.js', cpcb: 'src/services/cpcb.js', air: 'src/services/airQuality.js', plans: 'src/services/signalPlans.js', routes: 'src/services/routeOptions.js', routing: 'src/services/publicRouting.js', format: 'src/utils/format.js', hindi: 'src/context/translationRuntime.js', client: 'src/services/api/client.js', roads: 'src/services/gridRoads.js', areas: 'src/services/roadAreas.js', stations: 'src/services/hindiStations.js' }, preserveEntrySignatures: 'exports-only', output: { entryFileNames: '[name].mjs', chunkFileNames: '[name].mjs' } } } });
 const load = (name) => import(pathToFileURL(path.join(out, `${name}.mjs`)));
 const memory = new Map();
 const storage = { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v), removeItem: (k) => memory.delete(k) };
@@ -15,7 +15,7 @@ Object.assign(globalThis, { localStorage: storage, sessionStorage: storage });
 let count = 0;
 const test = async (name, run) => { await run(); count += 1; console.log(`✓ ${name}`); };
 
-const metro = await load('metro'), cpcb = await load('cpcb'), air = await load('air'), plans = await load('plans'), routes = await load('routes'), format = await load('format'), hindi = await load('hindi'), client = await load('client'), roads = await load('roads'), routing = await load('routing');
+const metro = await load('metro'), cpcb = await load('cpcb'), air = await load('air'), plans = await load('plans'), routes = await load('routes'), format = await load('format'), hindi = await load('hindi'), client = await load('client'), roads = await load('roads'), routing = await load('routing'), areas = await load('areas'), stations = await load('stations');
 
 await test('metro: direct, interchange and wrong-city journeys', () => {
   const direct = metro.planMetroJourney('Rajiv Chowk', 'Akshardham').options[0];
@@ -82,6 +82,22 @@ await test('air: the worst hour counts the night, the best hour is in the day', 
   const forecast = Array.from({ length: 25 }, (_, i) => ({ time: `2026-12-${i < 6 ? 27 : 28}T${String((18 + i) % 24).padStart(2, '0')}:00+05:30`, pm25: [100, 112, 123, 130, 140, 146, 151, 156, 157, 153, 145, 136, 129, 125, 117, 111, 102, 81, 63, 54, 48, 47, 53, 68, 85][i] }));
   const hours = air.bestOutdoorHours(forecast);
   assert.equal(hours.worst.pm25, 157); assert.equal(hours.best.pm25, 47);
+});
+await test('marked roads: each vehicle is counted once, on the road it is on', () => {
+  const marked = [areas.newArea('north_south', []), areas.newArea('east_west', [])];
+  const at = (x, y, type = 'car') => ({ vehicle_type: type, box: [x * 800 - 10, y * 450 - 10, x * 800 + 10, y * 450 + 10] });
+  const photo = { analysed_size: { width: 800, height: 450 }, detections: [at(0.2, 0.4), at(0.3, 0.5, 'bus'), at(0.7, 0.5), at(0.5, 0.05), { vehicle_type: null, box: [0, 0, 9, 9] }] };
+  const demand = areas.countByRoad(photo, marked);
+  assert.equal(demand.north_south_through.count, 2); assert.equal(demand.north_south_through.counts.bus, 1); assert.equal(demand.east_west_through.count, 1);
+  assert.equal(areas.busiestByRoad([demand, areas.countByRoad({ ...photo, detections: [at(0.7, 0.5), at(0.8, 0.5)] }, marked)]).east_west_through.count, 2);
+  assert.ok(areas.bothRoadsMarked(marked) && !areas.bothRoadsMarked(marked.slice(0, 1)));
+  areas.moveArea(marked[0].corners, -5, 5).flat().forEach((value) => assert.ok(value >= 0 && value <= 1));
+  assert.deepEqual(areas.areasForServer([...marked, areas.newArea('north_south', marked)]).map((item) => item.id), ['north_south_through', 'east_west_through', 'north_south_through_3']);
+});
+await test('Hindi metro questions find both stations, in order', () => {
+  assert.deepEqual(stations.hindiMetroTrip('चारबाग से हजरतगंज मेट्रो'), ['Charbagh', 'Hazratganj']);
+  assert.deepEqual(stations.hindiMetroTrip('मुंशी पुलिया से आलमबाग बस स्टेशन मेट्रो से कैसे जाएँ?'), ['Munshi Pulia', 'Alambagh Bus Station']);
+  assert.equal(stations.hindiMetroTrip('मेट्रो कब चलती है?'), null);
 });
 fs.rmSync(out, { recursive: true, force: true });
 console.log(`\n${count} checks passed`);

@@ -4,6 +4,8 @@ import { MessageCircle, Phone, Send, X } from 'lucide-react';
 import { api } from '../../services/api/client.js';
 import { useApp } from '../../context/AppContext.jsx';
 import { planMetroJourney } from '../../services/metroPlanner.js';
+import { hindiMetroTrip, hindiNameOf } from '../../services/hindiStations.js';
+import { toHindi } from '../../context/translationRuntime.js';
 import { findPlace } from '../../services/places.js';
 import { formatDateTime } from '../../utils/format.js';
 import PlaceField from './PlaceField.jsx';
@@ -23,19 +25,23 @@ function Rich({ text }) {
 }
 
 /** Metro questions are answered on the device from the line map. */
-function metroAnswer(query, cityId) {
+function metroAnswer(query, cityId, siteInHindi) {
   if (!/metro|मेट्रो/i.test(query)) return null;
+  const hindi = siteInHindi || /[\u0900-\u097f]/.test(query);
+  const named = hindiMetroTrip(query);
   const match = /from\s+(.+?)\s+to\s+(.+?)(?:\s+(?:by|on|via)\s+metro)?[?.!]*$/i.exec(query.replace(/^\s*metro\s+/i, ''));
-  if (!match) return 'Tell me both stations, for example **“metro from Charbagh to Hazratganj”**. The full planner is on the Metro & bus page.';
-  const result = planMetroJourney(match[1], match[2], cityId === 'lucknow' ? 'lucknow' : 'delhi');
-  if (!result.options.length) return result.reason;
+  if (!match && !named) return hindi ? 'दोनों स्टेशन बताएँ, जैसे **“चारबाग से हज़रतगंज मेट्रो”**। पूरी जानकारी “मेट्रो और बस” पेज पर है।' : 'Tell me both stations, for example **“metro from Charbagh to Hazratganj”**. The full planner is on the Metro & bus page.';
+  const [start, end] = named || [match[1], match[2]];
+  const result = planMetroJourney(start, end, cityId === 'lucknow' ? 'lucknow' : 'delhi');
+  if (!result.options.length) return hindi ? 'इन दोनों स्टेशनों के बीच मेट्रो का रास्ता नहीं मिला। “मेट्रो और बस” पेज पर स्टेशन चुनकर देखें।' : result.reason;
   const best = result.options[0];
+  if (hindi) return `**${hindiNameOf(result.from.name)} → ${hindiNameOf(result.to.name)}: लगभग ${best.minutes} मिनट**\n${best.legs.map((leg) => (leg.kind === 'walk' ? `• ${hindiNameOf(leg.to)} तक पैदल, ${leg.minutes} मिनट` : `• ${toHindi(leg.line) || leg.line}: ${hindiNameOf(leg.from)} से ${hindiNameOf(leg.to)}, ${leg.stops} स्टेशन`)).join('\n')}\nसमय लाइन के नक़्शे से अनुमानित है।`;
   return `**${result.from.name} → ${result.to.name}: about ${best.minutes} min**\n${best.legs.map((leg) => (leg.kind === 'walk' ? `• Walk to ${leg.to}, ${leg.minutes} min` : `• ${leg.line}: ${leg.from} to ${leg.to}, ${leg.stops} stops`)).join('\n')}\nTimes are estimates from the line map.`;
 }
 
 export default function FloatingAgentWidget({ mode = 'citizen' }) {
   const staff = mode === 'authority';
-  const { city } = useApp();
+  const { city, language } = useApp();
   const [params] = useSearchParams();
   const wantsReport = !staff && params.get('help') === 'report';
   const [open, setOpen] = useState(wantsReport);
@@ -66,10 +72,10 @@ export default function FloatingAgentWidget({ mode = 'citizen' }) {
     setMessages((old) => [...old, { from: 'me', text: question }]);
     let reply;
     try {
-      const metro = staff ? null : metroAnswer(question, city.id);
+      const metro = staff ? null : metroAnswer(question, city.id, language === 'HI');
       if (metro) reply = { text: metro };
       else {
-        const data = await api.post(staff ? '/agent/authority/chat' : '/agent/citizen/chat', { query: question, latitude: city.latitude, longitude: city.longitude }, { timeoutMs: 40000 });
+        const data = await api.post(staff ? '/agent/authority/chat' : '/agent/citizen/chat', { query: question, latitude: city.latitude, longitude: city.longitude, ...(staff || language !== 'HI' ? {} : { language: 'hi' }) }, { timeoutMs: 40000 });
         reply = { text: data.response, source: data.data_mode_label };
       }
     } catch (err) { reply = { text: err.status === 429 ? err.message : 'I couldn’t reach our server. Please try again in a minute.' }; }

@@ -21,11 +21,59 @@ def _words(text: str) -> str:
     return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
 
 
-def _plan_named_in(question: str) -> dict | None:
+def _plan_named_in(question: str, by_first_word: bool = True) -> dict | None:
     """The plan a question names: the full name first ("off-peak" and "off peak" are the same), then its first word."""
     asked, plans = f" {_words(question)} ", comparison_summaries()
     whole = next((plan for plan in plans if f" {_words(plan['name'])} " in asked), None)
-    return whole or next((plan for plan in plans if f" {_words(plan['name']).split()[0]} " in asked), None)
+    return whole or (next((plan for plan in plans if f" {_words(plan['name']).split()[0]} " in asked), None) if by_first_word else None)
+
+
+# Always a pair or a heading, so that "traffic in South Delhi" is not taken for a direction.
+_AXES = {name: rf"({a} (to )?{b}|{b} (to )?{a}|{a[0]} ?{b[0]}|({a}|{b}) ?(bound|side|road)|from the ({a}|{b}))\b" for name, a, b in (("north_south", "north", "south"), ("east_west", "east", "west"))}
+_BUSY, _QUIET = r"\b(heavy|heavier|busy|busier|jam\w*|congest\w*|more|most|packed|rush|peak|slow|queues?|long)\b", r"\b(light|lighter|empty|clear|quiet|less|low|free|little|few)\b"
+
+
+def _traffic_described(question: str) -> str | None:
+    """The kind of traffic a question describes, named as in the measured results, or None.
+
+    "heavy east–west" and "north-south is empty but east-west is packed" both mean the east-west road is the busy one.
+    """
+    low = question.lower()
+    weight = {"north_south": 0, "east_west": 0}
+    busy = True
+    for joiner, part in re.findall(r"(^|[,.;]|\bbut\b|\bwhile\b|\band\b|\bthan\b)(.*?)(?=$|[,.;]|\bbut\b|\bwhile\b|\band\b|\bthan\b)", low):
+        text = _words(part)
+        busy = not busy if joiner == "than" else True if re.search(_BUSY, text) else False if re.search(_QUIET, text) else busy
+        for axis, pattern in _AXES.items():
+            if re.search(rf"\b{pattern}", text):
+                weight[axis] = 2 if busy else -1
+    words = _words(low)
+    if re.search(r"\b(both|all) (directions?|roads?|sides?|ways|four)\b|\bevery (direction|side)\b", words) or weight["north_south"] == weight["east_west"] == 2:
+        return "Busy in both directions"
+    if max(weight.values()) > 0 or min(weight.values()) < 0:
+        return "Heavy north–south flow" if weight["north_south"] > weight["east_west"] else "Heavy east–west flow"
+    if re.search(r"\btraffic\b", words) and not re.search(_BUSY, words):
+        if re.search(_QUIET, words):
+            return "Light night traffic"
+        if re.search(r"\b(moderate|normal|medium|average)\b", words):
+            return "Moderate traffic"
+    return None
+
+
+def _best_for(traffic: str) -> dict:
+    return min((plan for plan in comparison_summaries() if plan["demand_label"] == traffic), key=lambda plan: plan["change_percent"]["avg_wait_s"])
+
+
+def _plan_lines(plan: dict) -> str:
+    change = plan["change_percent"]
+    return f"• Average wait {_signed(change['avg_wait_s'])} ({plan['baseline']['avg_wait_s']:.0f} s → {plan['plan']['avg_wait_s']:.0f} s)\n• Queue {_signed(change['avg_queue'])}\n• CO₂ {_signed(change['co2_kg'])}"
+
+
+def _in(traffic: str) -> str:
+    return "when both directions are busy" if traffic == "Busy in both directions" else f"in {traffic.lower()}"
+
+
+_GRID_NOTE = "\n\nMeasured in SUMO on a sample road grid, not a real junction."
 
 
 def _signed(value: float) -> str:
@@ -57,6 +105,11 @@ def run_authority_agent(query: str, db: Session | None = None, latitude: float =
         wants_forecast = has(r"\b(forecast|predict\w*|model|accura\w*|xgboost)\b")
         wants_traffic, wants_air = has(r"\b(traffic|congest\w*|jams?|hotspots?|speeds?|bottlenecks?)\b"), has(r"\b(aqi|air|pollut\w*|emissions?|pm\s*2\.?5)\b")
 
+        described = _traffic_described(q)
+        wants_signals = wants_signals or bool(described and not wants_reports and not wants_air)
+        # Someone who tells us what the traffic is like wants a plan for it, not a list of today's road speeds.
+        wants_traffic = wants_traffic and not (described and wants_signals and not has(r"\b(now|live|current\w*|speeds?)\b"))
+
         if wants_reports and db is not None:
             rows = db.query(CityAlert).filter(CityAlert.category == "incident").order_by(CityAlert.starts_at.desc()).limit(50).all()
             order = {"critical": 0, "high": 1, "medium": 2, "low": 3}
@@ -68,14 +121,24 @@ def run_authority_agent(query: str, db: Session | None = None, latitude: float =
         if wants_signals:
             strategy = recommend_signal_strategy()
             extra["signal_strategy"] = strategy
-            named = _plan_named_in(q)
+            named = _plan_named_in(q, by_first_word=not described)
+            shown = named or (_best_for(described) if described else None)
+            if shown:
+                change = shown["change_percent"]
+                extra["simulation"] = {"plan": shown["name"], "traffic": shown["demand_label"], "wait_change_percent": change["avg_wait_s"], "queue_change_percent": change["avg_queue"], "co2_change_percent": change["co2_kg"], "source": "SUMO, 5 runs, sample grid"}
             if named:
-                change = named["change_percent"]
-                extra["simulation"] = {"plan": named["name"], "wait_change_percent": change["avg_wait_s"], "queue_change_percent": change["avg_queue"], "co2_change_percent": change["co2_kg"], "source": "SUMO, 5 runs, sample grid"}
-                parts.append(f"**{named['name']}** against fixed 42/42 timing, {named['demand_label'].lower()}:\n• Average wait {_signed(change['avg_wait_s'])} ({named['baseline']['avg_wait_s']:.0f} s → {named['plan']['avg_wait_s']:.0f} s)\n• Queue {_signed(change['avg_queue'])}\n• CO₂ {_signed(change['co2_kg'])}\n\nMeasured in SUMO on a sample road grid, not a real junction.")
+                text = f"**{named['name']}** against fixed 42/42 timing, {named['demand_label'].lower()}:\n{_plan_lines(named)}"
+                if described and described != named["demand_label"]:
+                    better = _best_for(described)
+                    text += f"\n\nIt was tested {_in(named['demand_label'])}. But {_in(described)}, **{better['name']}** did best: average wait {_signed(better['change_percent']['avg_wait_s'])}."
+                parts.append(text + _GRID_NOTE)
+            elif shown and shown["change_percent"]["avg_wait_s"] <= -1:
+                parts.append(f"Use **{shown['name']}**. It did best {_in(described)}, against fixed 42/42 timing:\n{_plan_lines(shown)}{_GRID_NOTE}")
+            elif shown:
+                parts.append(f"Keep the fixed 42/42 timing. None of our plans cut waiting {_in(described)}. The closest was **{shown['name']}**: average wait {_signed(shown['change_percent']['avg_wait_s'])}.{_GRID_NOTE}")
             else:
                 best, worse = strategy["best"], strategy["worse_than_fixed"]
-                parts.append(f"**{best['name']}** did best: average wait {_signed(best['wait_change_percent'])} and queue {_signed(best['queue_change_percent'])} against fixed 42/42 timing, in {best['traffic'].lower()}.\n\n{len(worse)} of the 12 plans made waiting worse, so pick a plan that matches the traffic. Measured in SUMO on a sample road grid.")
+                parts.append(f"**{best['name']}** did best: average wait {_signed(best['wait_change_percent'])} and queue {_signed(best['queue_change_percent'])} against fixed 42/42 timing, {_in(best['traffic'])}.\n\n{len(worse)} of the 12 plans made waiting worse, so pick a plan that matches the traffic. Measured in SUMO on a sample road grid.")
             results.append({k: v for k, v in strategy.items()})
             results[-1]["simulation"] = extra["simulation"]
 
@@ -89,7 +152,7 @@ def run_authority_agent(query: str, db: Session | None = None, latitude: float =
         if wants_traffic:
             traffic = get_traffic_snapshot(latitude, longitude)
             results.append(traffic)
-            parts.append(f"**Traffic now, {traffic['city']}: {traffic['summary']['congestion_level'].lower()}**\n" + "\n".join(f"• {r['road']}: {r['status'].lower()}, {r['speed_kmph']} km/h (usually {r['usual_kmph']})" for r in traffic["roads"][:4]) if traffic["available"] else f"No live traffic to show. {traffic['note']}")
+            parts.append(f"**Traffic now, {traffic['city']}: {traffic['summary']['congestion_level'].lower()}**\n" + "\n".join(f"• {r['road']}: closed" if r["status"] == "Closed" else f"• {r['road']}: {r['status'].lower()}, {r['speed_kmph']} km/h (usually {r['usual_kmph']})" for r in traffic["roads"][:4]) if traffic["available"] else f"No live traffic to show. {traffic['note']}")
         if wants_air:
             air = get_aqi_snapshot(latitude, longitude)
             results.append(air)
@@ -98,7 +161,7 @@ def run_authority_agent(query: str, db: Session | None = None, latitude: float =
     provider, _, model = get_llm_provider()
     written = call_llm_synthesis(
         "You are the UrbanSaarthi operations assistant for city traffic staff. Answer in at most 5 short sentences of simple English. Use only the numbers in the tool results. "
-        "Always say when a result comes from the simulated sample grid.", q, results) if results and not action_type else None
+        "Always say when a result comes from the simulated sample grid. If a result has a 'simulation' entry, that is the plan to recommend: never suggest a plan measured in a different kind of traffic.", q, results) if results and not action_type else None
     return AgentExecutionResult(
         agent_role="authority", query=query, response_text=written or "\n\n".join(parts) or HELP,
         steps=[{"step": i + 1, "tool": r["tool"], "status": "success" if r.get("available", True) else "unavailable", "data_mode": r.get("data_mode"), "data_mode_label": r.get("data_mode_label"), "result": r} for i, r in enumerate(results)],

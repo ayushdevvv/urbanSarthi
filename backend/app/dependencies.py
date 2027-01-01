@@ -44,7 +44,7 @@ PUBLIC_WRITES = tuple(re.compile(pattern) for pattern in (
     r"/.*interventions/\d+$",                 # checks IOT_ADMIN_KEY
     # Calculations only: nothing is saved.
     r"/traffic/simulation/plan-scenario$",
-    r"/traffic-detection/analyze(-video)?$",
+    r"/traffic-detection/(analyze(-video)?|ops-preview)$",
     r"/.*(analyze|predict-form|emissions/estimate)$",
 ))
 

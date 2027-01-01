@@ -41,6 +41,7 @@ async def analyze_traffic_image(
 # Video analytics and operator workflow are optional capabilities layered onto the
 # existing image endpoint so existing clients remain compatible.
 from datetime import datetime, timezone
+import threading
 import uuid
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -50,6 +51,8 @@ from app.models import Junction, SignalPlan, SimulationRun, TrafficObservation
 from app.services.traffic_video import analyze_video, video_status
 from app.services.traffic_ops_agent import build_draft_phases, run_forecast, run_ops_agent
 from app.services.emissions import estimate_from_counts
+from app.services.rate_limit import limit_requests
+from app.services.traffic_calibration import MOVEMENTS
 
 MAX_VIDEO_BYTES = 150 * 1024 * 1024
 ALLOWED_VIDEO_TYPES = {
@@ -101,6 +104,66 @@ async def analyze_traffic_video(
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Video inference failed. Confirm OpenCV, PyTorch, Ultralytics and YOLO weights are installed ({type(exc).__name__}).") from exc
+
+
+# Shown to judges who have not counted a video of their own. Labelled as sample numbers on the page.
+SAMPLE_COUNT = {
+    "model": "YOLO (sample numbers)", "source_filename": "Sample count", "sample": True,
+    "counts": {"car": 18, "motorbike": 14, "bus": 2, "truck": 1, "bicycle": 0}, "total_vehicles": 35, "peak_vehicles_in_frame": 35, "mean_vehicles_per_sampled_frame": 7,
+    "approach_demand": {
+        "north_south_through": {"name": "North–south road", "count": 24, "counts": {"car": 12, "motorbike": 10, "bus": 1, "truck": 1, "bicycle": 0}},
+        "east_west_through": {"name": "East–west road", "count": 11, "counts": {"car": 6, "motorbike": 4, "bus": 1, "truck": 0, "bicycle": 0}},
+    },
+}
+_one_preview_at_a_time = threading.Lock()
+
+
+class OpsPreviewIn(BaseModel):
+    report: dict | None = Field(default=None, description="A count from Traffic Lab. Leave out to use the sample count.")
+    scenario: str = Field(default="baseline", pattern="^(baseline|demand_surge)$")
+    cycle_seconds: int = Field(default=90, ge=40, le=180)
+    segment_distance_km: float = Field(default=0.5, ge=0.001, le=100)
+
+
+def _clean_count(report: dict) -> dict:
+    """Only the numbers the calculation needs, within sensible limits. This endpoint is open to everyone."""
+    number = lambda value: max(0, min(2000, int(float(value or 0))))
+    classes = lambda values: {key: number((values if isinstance(values, dict) else {}).get(key)) for key in ("car", "motorbike", "bus", "truck", "bicycle")}
+    demand = report.get("approach_demand") if isinstance(report.get("approach_demand"), dict) else {}
+    counts = classes(report.get("counts"))
+    if not any(counts.values()):
+        raise ValueError("The count has no vehicles in it.")
+    return {
+        "counts": counts, "total_vehicles": number(report.get("total_vehicles")) or sum(counts.values()),
+        "mean_vehicles_per_sampled_frame": number(report.get("mean_vehicles_per_sampled_frame")) or 5,
+        "approach_demand": {key: {"count": number(demand[key].get("count")), "counts": classes(demand[key].get("counts"))} for key in MOVEMENTS if isinstance(demand.get(key), dict)},
+    }
+
+
+@router.post("/ops-preview", dependencies=[Depends(limit_requests("ops-preview", 8, 600))])
+def preview_traffic_ops(payload: OpsPreviewIn):
+    """The Traffic Agent for the judge demo: the same plan and simulation, with nothing saved and no AI key used."""
+    try:
+        report = {**_clean_count(payload.report or SAMPLE_COUNT), "segment_distance_km": payload.segment_distance_km}
+    except (ValueError, TypeError, OverflowError) as exc:
+        raise HTTPException(status_code=422, detail="That vehicle count can’t be used. Count a photo or video again.") from exc
+    if not _one_preview_at_a_time.acquire(timeout=20):
+        raise HTTPException(status_code=503, detail="Another test run is going on. Please try again in a minute.")
+    try:
+        result = run_ops_agent(report=report, scenario=payload.scenario, cycle_seconds=payload.cycle_seconds, use_llm=False)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="The test run could not finish. Please try again in a minute.") from exc
+    finally:
+        _one_preview_at_a_time.release()
+    draft, forecast = result["tool_results"]["draft_signal_timing"], result["tool_results"]["run_60_minute_traffic_forecast"]
+    return {
+        "success": True, "preview_only": True, "used_sample": payload.report is None, "count": report,
+        "plan": {"id": None, "status": "draft", "cycle_seconds": draft["cycle_seconds"], "phases": draft["phases"], "rationale": draft["rationale"] if payload.report else draft["rationale"].replace("from the areas marked on the picture", "in our sample numbers")},
+        "simulation": {**{key: forecast.get(key) for key in ("summary", "timeline", "baseline_timeline", "training_data", "emissions_comparison", "traffic_comparison", "mode", "engine")}, "caveats": list(forecast.get("notes") or [])},
+        "agent": {"response": result["response"], "tools_called": result["tools_called"]},
+        "tools": result["tools_called"], "emissions_estimate": result["tool_results"]["calculate_video_emissions"],
+        "human_review_required": True, "physical_dispatch_enabled": False,
+    }
 
 
 @router.post("/ops-workflow", status_code=201)

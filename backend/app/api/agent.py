@@ -41,6 +41,7 @@ class CitizenChatRequest(BaseModel):
     dest_latitude: float | None = Field(default=None, ge=-90, le=90)
     dest_longitude: float | None = Field(default=None, ge=-180, le=180)
     preference: str = Field(default="balanced")
+    language: Literal["en", "hi"] | None = None
 
 
 class AuthorityChatRequest(BaseModel):
@@ -82,6 +83,7 @@ def citizen_agent_chat(payload: CitizenChatRequest, db: Session = Depends(get_db
         dest_latitude=payload.dest_latitude,
         dest_longitude=payload.dest_longitude,
         preference=payload.preference,
+        language=payload.language,
     )
 
 

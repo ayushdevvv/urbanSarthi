@@ -195,14 +195,14 @@ def analyze_video(raw: bytes, filename: str, confidence: float = 0.25, sample_ev
         frame_counts: list[int] = []
         timeline: list[dict[str, Any]] = []  # sampled-frame series used by the report chart
         tracking_ids_seen = False
-        approach_track_ids: dict[str, set[int]] = {roi["id"]: set() for roi in rois}
+        approach_track_ids: dict[str, set[int]] = {roi["movement"]: set() for roi in rois}
         approach_track_class_ids: dict[str, dict[str, set[int]]] = {
-            roi["id"]: {key: set() for key in ("car", "bus", "motorbike", "bicycle", "truck")} for roi in rois
+            roi["movement"]: {key: set() for key in ("car", "bus", "motorbike", "bicycle", "truck")} for roi in rois
         }
         approach_peak_counts: dict[str, dict[str, int]] = {
-            roi["id"]: {key: 0 for key in ("car", "bus", "motorbike", "bicycle", "truck")} for roi in rois
+            roi["movement"]: {key: 0 for key in ("car", "bus", "motorbike", "bicycle", "truck")} for roi in rois
         }
-        approach_peak_totals: dict[str, int] = {roi["id"]: 0 for roi in rois}
+        approach_peak_totals: dict[str, int] = {roi["movement"]: 0 for roi in rois}
 
         while True:
             ok, frame = read_frame()
@@ -232,7 +232,7 @@ def analyze_video(raw: bytes, filename: str, confidence: float = 0.25, sample_ev
                 result = predicted[0]
                 counts = {"car": 0, "bus": 0, "motorbike": 0, "bicycle": 0, "truck": 0}
                 detections = []
-                roi_frame_counts = {roi["id"]: {key: 0 for key in ("car", "bus", "motorbike", "bicycle", "truck")} for roi in rois}
+                roi_frame_counts = {roi["movement"]: {key: 0 for key in ("car", "bus", "motorbike", "bicycle", "truck")} for roi in rois}
                 boxes = getattr(result, "boxes", None)
                 if boxes is not None:
                     ids = getattr(boxes, "id", None)
@@ -257,14 +257,13 @@ def analyze_video(raw: bytes, filename: str, confidence: float = 0.25, sample_ev
                                 center_y = ((coordinates[1] + coordinates[3]) / 2) / max(frame.shape[0], 1)
                                 for roi in rois:
                                     if point_in_polygon(center_x, center_y, roi["polygon"]):
-                                        roi_frame_counts[roi["id"]][normalized] += 1
+                                        roi_frame_counts[roi["movement"]][normalized] += 1
                                         if track_id is not None:
-                                            approach_track_ids[roi["id"]].add(track_id)
-                                            approach_track_class_ids[roi["id"]][normalized].add(track_id)
+                                            approach_track_ids[roi["movement"]].add(track_id)
+                                            approach_track_class_ids[roi["movement"]][normalized].add(track_id)
                                         break
                         detections.append({"class_name": class_name, "vehicle_type": normalized, "confidence": confidence_value, "track_id": track_id, "box": coordinates})
-                for roi in rois:
-                    roi_id = roi["id"]
+                for roi_id in roi_frame_counts:
                     frame_counts_for_roi = roi_frame_counts[roi_id]
                     frame_total = sum(frame_counts_for_roi.values())
                     if frame_total > approach_peak_totals[roi_id]:
@@ -307,8 +306,8 @@ def analyze_video(raw: bytes, filename: str, confidence: float = 0.25, sample_ev
         if chart_timeline[-1] is not timeline[-1]:
             chart_timeline.append(timeline[-1])
         approach_demand: dict[str, Any] = {}
-        for roi in rois:
-            roi_id = roi["id"]
+        road_names = {roi["movement"]: roi["name"] for roi in rois}
+        for roi_id, road_name in road_names.items():
             if tracking_ids_seen:
                 class_counts = {key: len(ids) for key, ids in approach_track_class_ids[roi_id].items()}
                 total_count = len(approach_track_ids[roi_id])
@@ -318,7 +317,7 @@ def analyze_video(raw: bytes, filename: str, confidence: float = 0.25, sample_ev
                 total_count = sum(class_counts.values())
                 count_method = "peak_simultaneous_detections_inside_roi"
             approach_demand[roi_id] = {
-                "name": roi["name"], "count": total_count, "counts": class_counts,
+                "name": road_name, "count": total_count, "counts": class_counts,
                 "count_method": count_method, "calibration_source": "operator_defined_normalized_polygon",
             }
         return {

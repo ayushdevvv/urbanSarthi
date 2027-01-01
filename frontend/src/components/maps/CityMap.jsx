@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { MapContainer, Marker, Popup, TileLayer, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { useApp } from '../../context/AppContext.jsx';
@@ -10,15 +10,35 @@ const dotIcon = (kind = 'normal') => L.divIcon({
 function MapViewport({ points, fallbackCenter, zoom }) {
   const map = useMap();
   const key = points.map(([lat, lng]) => `${lat.toFixed(5)},${lng.toFixed(5)}`).join('|');
-  useEffect(() => {
+  const fit = useRef(null);
+  fit.current = (animate) => {
     if (points.length > 1) {
-      map.fitBounds(L.latLngBounds(points), { padding: [34, 34], maxZoom: 15, animate: true });
+      map.fitBounds(L.latLngBounds(points), { padding: [34, 34], maxZoom: 15, animate });
     } else if (points.length === 1) {
-      map.setView(points[0], zoom <= 5 ? zoom : zoom, { animate: true });
+      map.setView(points[0], zoom, { animate });
     } else {
-      map.setView(fallbackCenter, zoom, { animate: true });
+      map.setView(fallbackCenter, zoom, { animate });
     }
-  }, [map, key, zoom, fallbackCenter[0], fallbackCenter[1]]); // key changes whenever locations or route geometry change
+  };
+  const touched = useRef(false);       // the person has moved or zoomed the map themselves
+  useEffect(() => { touched.current = false; fit.current(true); }, [map, key, zoom, fallbackCenter[0], fallbackCenter[1]]); // key changes whenever locations or route geometry change
+  // The box grows when the list beside it fills up. Without this, Leaflet leaves the new part grey.
+  useEffect(() => {
+    const box = map.getContainer();
+    const mark = () => { touched.current = true; };
+    const events = ['pointerdown', 'wheel', 'keydown'];
+    events.forEach((name) => box.addEventListener(name, mark, { passive: true }));
+    let size = `${box.clientWidth}x${box.clientHeight}`;
+    const watch = new ResizeObserver(() => {
+      const next = `${box.clientWidth}x${box.clientHeight}`;
+      if (next === size || !box.clientWidth || !box.clientHeight) return;
+      size = next;
+      map.invalidateSize({ animate: false });
+      if (!touched.current) fit.current(false);
+    });
+    watch.observe(box);
+    return () => { watch.disconnect(); events.forEach((name) => box.removeEventListener(name, mark)); };
+  }, [map]);
   return null;
 }
 

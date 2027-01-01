@@ -11,6 +11,8 @@ import { Link } from 'react-router-dom';
 import { saveLatestVisionEvidence } from '../../services/visionEvidence.js';
 import { saveLocalRecord, readLocalRecord } from '../../services/apiSnapshot.js';
 import InlineLoadingIndicator from '../../components/shared/InlineLoadingIndicator.jsx';
+import RoadMarker from '../../components/traffic/RoadMarker.jsx';
+import { ROADS, areasForServer, countByRoad, stillFrom } from '../../services/roadAreas.js';
 import './traffic-lab-premium.css';
 
 const ACCEPTED_VIDEO = '.mp4,.mov,.avi,.mkv,.webm,.m4v';
@@ -67,11 +69,13 @@ export default function TrafficVisionPage() {
   const [previewReport, setPreviewReport] = useState(null);
   const [sampleEvery, setSampleEvery] = useState('quick');
   const [segmentDistanceKm, setSegmentDistanceKm] = useState('0.5');
-  const [approachRoisJson, setApproachRoisJson] = useState('');
+  const [areas, setAreas] = useState([]);
+  const [still, setStill] = useState('');      // the picture the roads are marked on
   const [handoff, setHandoff] = useState(Boolean(initialVerifiedReport));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const fileInput = useRef(null);
+  const newestFile = useRef(null);
 
 
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
@@ -90,7 +94,12 @@ export default function TrafficVisionPage() {
     if (nextFile.size > maxSize) { setError(`This file exceeds the ${mode === 'video' ? '150 MB' : '8 MB'} upload limit.`); return; }
     setHandoff(false);
     setFile(nextFile);
-    setPreviewUrl(URL.createObjectURL(nextFile));
+    const url = URL.createObjectURL(nextFile);
+    setPreviewUrl(url);
+    newestFile.current = nextFile;
+    setAreas([]); setStill(mode === 'image' ? url : '');
+    // Some phone videos can't be read by the browser. They can still be counted, just not marked.
+    if (mode === 'video') stillFrom(nextFile).then((picture) => { if (newestFile.current === nextFile) setStill(picture); }).catch(() => {});
     setPreviewReport(null);
     if (report) setReportRestored(true);
     setError('');
@@ -99,7 +108,7 @@ export default function TrafficVisionPage() {
   function switchMode(nextMode) {
     setHandoff(false);
     setMode(nextMode);
-    setFile(null);
+    setFile(null); newestFile.current = null; setAreas([]); setStill('');
     setPreviewReport(null);
     if (report) setReportRestored(true);
     setError('');
@@ -114,25 +123,19 @@ export default function TrafficVisionPage() {
     try {
       const body = new FormData();
       body.append('file', file);
-      let roiQuery = '';
-      if (mode === 'video' && approachRoisJson.trim()) {
-        let parsed;
-        try { parsed = JSON.parse(approachRoisJson); }
-        catch { throw new Error('Check the road-zone settings and try again.'); }
-        if (!Array.isArray(parsed)) throw new Error('Road-zone settings must contain a list of areas.');
-        roiQuery = `&approach_rois=${encodeURIComponent(JSON.stringify(parsed))}`;
-      }
+      const roiQuery = mode === 'video' && areas.length ? `&approach_rois=${encodeURIComponent(JSON.stringify(areasForServer(areas)))}` : '';
       const endpoint = mode === 'video'
         ? `/traffic-detection/analyze-video?confidence=${confidence}&sample_every_seconds=${sampleEvery}${roiQuery}`
         : `/traffic-detection/analyze?confidence=${confidence}`;
       requestSent = true;
       let data;
-      if (mode === 'video' && sampleEvery === 'quick' && !roiQuery) {
-        try { data = await quickTraffic(file, confidence); } catch { data = await api.postForm(endpoint.replace('sample_every_seconds=quick','sample_every_seconds=5'), body, {timeoutMs: 45000}); }
+      if (mode === 'video' && sampleEvery === 'quick') {
+        try { data = await quickTraffic(file, confidence, areas); } catch { data = await api.postForm(endpoint.replace('sample_every_seconds=quick','sample_every_seconds=5'), body, {timeoutMs: 45000}); }
       } else {
-        try { data = await api.postForm(endpoint.replace('sample_every_seconds=quick','sample_every_seconds=5'), body, {timeoutMs: 60000}); } catch (err) { if (mode !== 'video') throw err; data = await quickTraffic(file, confidence); }
+        try { data = await api.postForm(endpoint.replace('sample_every_seconds=quick','sample_every_seconds=5'), body, {timeoutMs: 60000}); } catch (err) { if (mode !== 'video') throw err; data = await quickTraffic(file, confidence, areas); }
       }
       if (!data || data.success === false || data.error) throw new Error(data?.detail || data?.error || 'The analysis service did not return a completed report.');
+      if (mode === 'image' && areas.length) data.approach_demand = countByRoad(data, areas);
       const analyzedReport = { ...data, mode, source_filename: file.name, segment_distance_km: Number(segmentDistanceKm) || 0.5, saved_at: new Date().toISOString() };
       setReport(analyzedReport);
       setPreviewReport(null);
@@ -190,7 +193,7 @@ export default function TrafficVisionPage() {
         <div className={`ul-dropzone ${file ? 'has-file' : ''}`} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); pickFile(event.dataTransfer.files?.[0]); }}>
           {file && previewUrl ? <div className="ul-preview-media">
             {mode === 'video' ? <video src={previewUrl} controls muted playsInline /> : <img src={previewUrl} alt="Selected road scene" />}
-            <button className="ul-remove-file" disabled={busy} onClick={() => { setFile(null); if (report) setReportRestored(true); setPreviewUrl((old) => { if (old) URL.revokeObjectURL(old); return ''; }); }} aria-label="Remove uploaded file"><XCircle size={17}/></button>
+            <button className="ul-remove-file" disabled={busy} onClick={() => { setFile(null); newestFile.current = null; setAreas([]); setStill(''); if (report) setReportRestored(true); setPreviewUrl((old) => { if (old) URL.revokeObjectURL(old); return ''; }); }} aria-label="Remove uploaded file"><XCircle size={17}/></button>
             <div className="ul-file-meta"><b>{file.name}</b><span>{(file.size / (1024 * 1024)).toFixed(1)} MB</span></div>
           </div> : <><div className="ul-upload-icon"><Video size={25}/></div><b>Choose a {mode === 'video' ? 'road video' : 'road photo'}</b><p>{mode === 'video' ? 'MP4, MOV, AVI, MKV or WebM · up to 150 MB · 10 minutes max' : 'JPG, PNG or WebP · up to 8 MB'}</p><button className="ul-secondary-button" onClick={() => fileInput.current?.click()}>Browse files <ArrowUpRight size={14}/></button></>}
           <input ref={fileInput} type="file" accept={mode === 'video' ? ACCEPTED_VIDEO : ACCEPTED_IMAGE} onChange={(event) => { pickFile(event.target.files?.[0]); event.target.value = ''; }} hidden />
@@ -199,10 +202,9 @@ export default function TrafficVisionPage() {
           <label className="ul-control"><span>Minimum confidence <b>{Math.round(confidence * 100)}%</b></span><input type="range" min="0.1" max="0.8" step="0.05" value={confidence} onChange={(event) => setConfidence(Number(event.target.value))}/><small>Raise it if the count includes things that are not vehicles.</small></label>
           {mode === 'video' ? <label className="ul-control"><span>How closely to look</span><select value={sampleEvery} onChange={(event) => setSampleEvery(event.target.value)}><option value="quick">Quick scan (recommended)</option><option value="1">Every 1 second</option><option value="2">Every 2 seconds</option><option value="3">Every 3 seconds</option><option value="5">Every 5 seconds</option></select><small>Quick scan checks up to three frames. Tracking every vehicle takes longer.</small></label> : <div className="ul-control ul-image-note"><span><ShieldCheck size={15}/> Private processing</span><small>Only the selected image is used to prepare this report.</small></div>}
         </div>
+        {file && still && <RoadMarker picture={still} areas={areas} onChange={setAreas} disabled={busy}/>}
         {mode === 'video' && <details className="ul-calibration-details">
-          <summary><SlidersHorizontal size={14}/> Advanced: count each approach separately</summary>
-          <p>Define normalized polygons (x/y from 0 to 1) on the camera frame. Use exactly four IDs to unlock approach-level timing: <code>north_south_through</code>, <code>east_west_through</code>, <code>north_south_turn</code>, <code>east_west_turn</code>. Detection centres inside each polygon are counted by approach. Adjust every polygon to your footage; the example is not pre-calibrated.</p>
-          <textarea rows={7} value={approachRoisJson} onChange={(event) => setApproachRoisJson(event.target.value)} placeholder={'[\n  {"id":"north_south_through","name":"North / south through","polygon":[[0.35,0.02],[0.65,0.02],[0.65,0.42],[0.35,0.42]]},\n  {"id":"east_west_through","name":"East / west through","polygon":[[0.02,0.42],[0.42,0.42],[0.42,0.68],[0.02,0.68]]},\n  {"id":"north_south_turn","name":"North / south turn","polygon":[[0.35,0.68],[0.65,0.68],[0.65,0.98],[0.35,0.98]]},\n  {"id":"east_west_turn","name":"East / west turn","polygon":[[0.58,0.42],[0.98,0.42],[0.98,0.68],[0.58,0.68]]}\n]'} />
+          <summary><SlidersHorizontal size={14}/> Advanced: length of road</summary>
           <label className="ul-distance-assumption"><span>Monitored corridor distance per counted vehicle</span><input type="number" min="0.001" max="100" step="0.1" value={segmentDistanceKm} onChange={(event) => setSegmentDistanceKm(event.target.value)}/><small>Operator assumption in km. Used only for the preliminary emissions estimate.</small></label>
         </details>}
         {error && <div className="ul-inline-error"><AlertTriangle size={15}/><span>{error}</span></div>}
@@ -229,6 +231,7 @@ export default function TrafficVisionPage() {
             const value = Number(visibleReport.counts?.[key] || 0);
             return <div className="ul-class-row" key={key}><span>{label}</span><div className="ul-class-track"><i style={{ width: `${(value / max) * 100}%` }}/></div><b>{value}</b></div>;
           })}</div>
+          {Object.keys(visibleReport.approach_demand || {}).length > 0 && <div className="rm-counts">{ROADS.filter((road) => visibleReport.approach_demand[road.movement]).map((road) => <div key={road.id}><i style={{ background: road.color }}/><span>{road.label}</span><b>{visibleReport.approach_demand[road.movement].count}</b></div>)}</div>}
           <div className="ul-report-foot"><div><Clock3 size={14}/><span>{formatDuration(visibleReport.video?.duration_seconds)}</span></div><div><ScanLine size={14}/><span>{visibleReport.video?.sampled_frames ?? 1} frames</span></div><div><Gauge size={14}/><span>{Math.round((visibleReport.confidence_threshold ?? confidence) * 100)}% threshold</span></div></div>
           <div className="ul-disclaimer"><AlertTriangle size={14}/><span>{visibleReport.congestion_note || 'The report describes detected objects, not calibrated queue length or speed.'}</span></div>
           {(visibleReport.annotated_frame || visibleReport.annotated_image) && <details className="ul-annotated-details" open><summary>Inspect annotated frame <ChevronDown size={14}/></summary><img src={`data:image/jpeg;base64,${visibleReport.annotated_frame || visibleReport.annotated_image}`} alt="Annotated road frame"/></details>}

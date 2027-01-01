@@ -285,3 +285,21 @@
 @media(prefers-reduced-motion:reduce){.ta-visual-orbit>i,.ta-visual-progress i{animation:none!important}}
 
 .ta-comparison-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid #dce5df;font-size:14px}.ta-comparison-row>b,.ta-comparison-row>div{flex:1;min-width:150px}.ta-comparison-row small{display:block;font-size:13px;margin-top:4px}.ta-comparison-row strong{font-size:14px}.ta-source-panel>.ta-primary-action{margin:12px 0;width:100%;justify-content:center}
+
+/* Vehicles per marked road */
+.ta-roads,.ta-sample{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
+.ta-roads{margin:12px 0;font-size:13px}
+.ta-roads span,.ta-sample span{display:inline-flex;align-items:center;gap:6px}
+.ta-roads em,.ta-sample em{font-style:normal}
+.ta-roads i,.ta-sample i{width:10px;height:10px;border-radius:50%}
+
+/* Dark mode: the light rules above are written later than the older dark ones, so they need an answer here. */
+.dark .main:has(.traffic-agent-page),.dark .main:has(.traffic-agent-page) .content,.dark .traffic-agent-page{background:transparent!important}
+.dark .traffic-agent-page .ta-visual-card{background:#1a2920;border-color:#304237}
+.dark .traffic-agent-page .ta-visual-card h2{color:#e7eaed}
+.dark .traffic-agent-page .ta-visual-core{background:#293e2e;color:#a9d8bd}
+.dark .traffic-agent-page .ta-visual-note{color:#a9d8bd}
+.dark .traffic-agent-page p,.dark .traffic-agent-page .ta-hero-copy>p{color:#c6cdd7}
+.dark .traffic-agent-page .ta-inline-note{color:#e3cd94}
+.dark .traffic-agent-page .ta-inline-link{color:#a9d8bd}
+.dark .traffic-agent-page .ta-comparison-row small,.dark .traffic-agent-page .ta-caveats{color:#bdc5d1}

@@ -17,6 +17,7 @@ from collections import deque
 from pathlib import Path
 from typing import Any
 from app.services.emissions import emissions_for_vehicle_km, normalize_vehicle_counts
+from app.services.traffic_calibration import counts_by_road
 
 BASE = Path(__file__).resolve().parents[1] / "ml" / "traffic_simulation"
 NETWORK = BASE / "data" / "grid.net.xml"
@@ -95,6 +96,39 @@ def _routes_from_network(network_root: ET.Element, wanted: int = 8) -> list[list
     return found
 
 
+def _straight_routes(network_root: ET.Element) -> dict[str, list[list[str]]]:
+    """Every road straight across the grid, grouped into north-south and east-west."""
+    opposite = {"bottom": "top", "top": "bottom", "left": "right", "right": "left"}
+    edges = [edge for edge in network_root.findall("edge") if edge.get("function") != "internal"]
+    leaving: dict[str, list[ET.Element]] = {}
+    for edge in edges:
+        leaving.setdefault(edge.get("from"), []).append(edge)
+    roads: dict[str, list[list[str]]] = {"north_south": [], "east_west": []}
+    for edge in edges:
+        side = next((name for name in opposite if (edge.get("from") or "").startswith(name)), None)
+        if side is None:
+            continue
+        goal = opposite[side] + edge.get("from")[len(side):]
+        queue, seen = deque([(edge.get("to"), [edge.get("id")])]), {edge.get("from")}
+        while queue:
+            node, route = queue.popleft()
+            if node == goal:
+                roads["north_south" if side in ("bottom", "top") else "east_west"].append(route)
+                break
+            if node in seen or node.startswith(tuple(opposite)):
+                continue
+            seen.add(node)
+            queue.extend((step.get("to"), [*route, step.get("id")]) for step in leaving.get(node, []))
+    return roads
+
+
+def _road_shares(report: dict[str, Any] | None) -> dict[str, float] | None:
+    """How the counted traffic splits between the two roads, if they were marked on the picture."""
+    counts = {name: sum(values.values()) for name, values in counts_by_road((report or {}).get("approach_demand")).items()}
+    total = sum(counts.values())
+    return {name: count / total for name, count in counts.items()} if total and len(counts) == 2 and all(counts.values()) else None
+
+
 def _patch_signal_cycles(source: Path, destination: Path, proposed_phases: list[dict[str, Any]] | None) -> None:
     tree = ET.parse(source)
     root = tree.getroot()
@@ -150,7 +184,7 @@ def _vehicle_mix_from_report(report: dict[str, Any] | None) -> dict[str, float]:
     return {key: value / total for key, value in counts.items() if value > 0}
 
 
-def _write_routes(route_path: Path, routes: list[list[str]], demand_multiplier: float, report: dict[str, Any] | None = None) -> dict[str, float]:
+def _write_routes(route_path: Path, routes: list[list[str]], demand_multiplier: float, report: dict[str, Any] | None = None, shares: list[float] | None = None) -> dict[str, float]:
     """Create deterministic multi-class demand from measured YOLO class proportions."""
     root = ET.Element("routes")
     type_specs = {
@@ -166,9 +200,11 @@ def _write_routes(route_path: Path, routes: list[list[str]], demand_multiplier: 
         active_mix = {"car": 1.0}
     for vehicle_type in active_mix:
         ET.SubElement(root, "vType", {"id": vehicle_type, "sigma": "0.0", "speedFactor": "1.0", **type_specs[vehicle_type]})
-    total_vehicles_per_hour = max(180, int(900 * max(0.5, min(2.0, demand_multiplier))))
-    route_rate = total_vehicles_per_hour / max(len(routes), 1)
+    total_vehicles_per_hour = max(180, int(900 * max(0.5, min(2.5, demand_multiplier))))
+    even_rate = total_vehicles_per_hour / max(len(routes), 1)
     for index, edges in enumerate(routes):
+        # With marked roads there are twice as many routes, so twice the traffic keeps each road as busy as before.
+        route_rate = 2 * total_vehicles_per_hour * shares[index] if shares else even_rate
         route_id = f"grid_route_{index}"
         ET.SubElement(root, "route", {"id": route_id, "edges": " ".join(edges)})
         for vehicle_type, share in active_mix.items():
@@ -325,14 +361,20 @@ def run_native_sumo_simulation(scenario: str, report: dict[str, Any] | None = No
     mean_count = float((report or {}).get("mean_vehicles_per_sampled_frame") or 5)
     demand_multiplier = max(0.5, min(2.0, mean_count / 5.0))
     if scenario == "demand_surge":
-        demand_multiplier = min(2.0, demand_multiplier * 1.25)
+        demand_multiplier *= 1.25
     network_tree = ET.parse(NETWORK)
-    routes = _routes_from_network(network_tree.getroot(), wanted=8)
+    road_shares = _road_shares(report)
+    if road_shares:
+        straight = _straight_routes(network_tree.getroot())
+        routes = [*straight["north_south"], *straight["east_west"]]
+        route_shares = [road_shares[name] / len(straight[name]) for name in ("north_south", "east_west") for _ in straight[name]]
+    else:
+        routes, route_shares = _routes_from_network(network_tree.getroot(), wanted=8), None
 
     with tempfile.TemporaryDirectory(prefix="urbansaarthi-sumo-") as temp:
         root = Path(temp)
         route_path = root / "traffic.rou.xml"
-        vehicle_mix = _write_routes(route_path, routes, demand_multiplier, report=report)
+        vehicle_mix = _write_routes(route_path, routes, demand_multiplier, report=report, shares=route_shares)
         baseline = _run_one(binary, NETWORK, route_path, root, "baseline")
         intervention_net = root / "intervention.net.xml"
         _patch_signal_cycles(NETWORK, intervention_net, proposed_phases)
@@ -377,7 +419,7 @@ def run_native_sumo_simulation(scenario: str, report: dict[str, Any] | None = No
             "generated_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
             "summary": summary, "timeline": intervention["timeline"], "baseline_timeline": baseline["timeline"],
             "traffic_comparison": traffic_comparison, "emissions_comparison": emissions_comparison,
-            "training_data": {"road_edges": 80, "network_file": "grid.net.xml", "demand_source": "same deterministic multi-class synthetic flows for both runs; proportions derived from YOLO class counts", "routes": len(routes), "vehicle_mix": vehicle_mix},
+            "training_data": {"road_edges": 80, "network_file": "grid.net.xml", "demand_source": "same deterministic multi-class synthetic flows for both runs; proportions derived from YOLO class counts", "routes": len(routes), "vehicle_mix": vehicle_mix, "road_shares": road_shares},
             "models": {"engine": "native SUMO execution", "simulated_seconds": DURATION_SECONDS, "seed": 42},
             "notes": [
                 "This is a real 3,600-second SUMO execution on the bundled synthetic grid network with generated vehicle routes.",
