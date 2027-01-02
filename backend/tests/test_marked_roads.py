@@ -39,13 +39,45 @@ def test_the_simulation_rewards_a_plan_that_follows_the_traffic():
     assert wait["proposed"] < wait["baseline"] * 0.9
 
 
+COUNT = {"model": "YOLO11", "source_filename": "clip.mp4", "counts": {"car": 24, "motorbike": 10, "bus": 2, "bicycle": 1}, "total_vehicles": 37, "mean_vehicles_per_sampled_frame": 7, "approach_demand": BUSY_EAST}
+
+
+def test_no_results_without_a_finished_inspection(client):
+    for body in ({}, {"report": None}, {"report": {"counts": {"car": 5}}}, {"report": {**COUNT, "preview_only": True}}, {"report": {**COUNT, "counts": {}}}):
+        reply = client.post("/api/v1/traffic-detection/ops-preview", json=body)
+        assert reply.status_code == 422 and "plan" not in reply.json()
+
+
 @pytest.mark.skipif(not sumo_binary(), reason="SUMO is not installed")
-def test_judge_run_saves_nothing(client):
+def test_judge_run_tries_five_cycles_keeps_the_best_and_saves_nothing(client):
     before = client.get("/api/v1/signals/plans").json()
-    body = client.post("/api/v1/traffic-detection/ops-preview", json={}).json()
-    assert body["preview_only"] and body["used_sample"] and body["plan"]["id"] is None
+    body = client.post("/api/v1/traffic-detection/ops-preview", json={"report": COUNT}).json()
+    rows = body["simulation"]["cycle_comparison"]
+    best = min(rows, key=lambda row: row["average_wait_seconds"])
+    assert [row["cycle_seconds"] for row in rows] == [60, 75, 90, 105, 120] and best["chosen"] and sum(row["chosen"] for row in rows) == 1
+    assert body["plan"]["cycle_seconds"] == best["cycle_seconds"] and body["plan"]["id"] is None
+    assert body["simulation"]["traffic_comparison"]["average_wait_seconds"]["proposed"] == best["average_wait_seconds"]
+    assert "inspect_video_evidence" in body["tools"]
     assert client.get("/api/v1/signals/plans").json() == before
-    assert client.post("/api/v1/traffic-detection/ops-preview", json={"report": {"counts": {}}}).status_code == 422
+
+
+@pytest.mark.skipif(not sumo_binary(), reason="SUMO is not installed")
+def test_exhaust_falls_when_cars_stand_still_less():
+    """The old method multiplied distance by a fixed factor, so less waiting could never show as less CO₂."""
+    result = run_ops_agent(COUNT, cycle_seconds=105, use_llm=False)["tool_results"]["run_60_minute_traffic_forecast"]
+    assert result["traffic_comparison"]["average_wait_seconds"]["change_percent"] < -5 and result["emissions_comparison"]["change_percent"]["co2_g"] < -2
+
+
+def test_archived_drafts_leave_the_list(client):
+    from app.models import Junction, SignalPlan
+    db = next(app.dependency_overrides[get_db]())
+    junction = Junction(external_id="archive-test", name="Archive test", latitude=26.8, longitude=80.9)
+    db.add(junction)
+    db.flush()
+    db.add(SignalPlan(public_id="archived-draft", junction_id=junction.id, status="archived", cycle_seconds=90, phases=[]))
+    db.commit()
+    assert all(plan["public_id"] != "archived-draft" for plan in client.get("/api/v1/signals/plans").json())
+    assert client.get("/api/v1/signals/plans?status_filter=archived").json()[0]["public_id"] == "archived-draft"
 
 
 def test_device_setup_counts_the_simple_node_and_loads_all_of_lucknow(client):

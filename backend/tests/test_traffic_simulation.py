@@ -1,24 +1,21 @@
-from app.services.traffic_simulation import get_xgboost_signal_scenario
+"""The queue forecast is shown next to what the simulation really did afterwards."""
+from app.services.traffic_simulation import get_simulation_scenario, get_simulation_snapshot
 
 
-def test_xgboost_signal_experiment_returns_network_forecast_and_responds_to_timing():
-    result = get_xgboost_signal_scenario(
-        north_south_green_seconds=60,
-        east_west_green_seconds=30,
-        yellow_seconds=3,
-        all_red_seconds=1,
-        demand_multiplier=1.2,
-        name="Test signal split",
-    )
+def test_forecast_covers_an_hour_and_shows_what_really_happened():
+    result = get_simulation_scenario(minutes=60, step_minutes=5)
+    timeline = result["timeline"]
+    assert len(timeline) == 13
+    assert all(frame["queue_total"] >= 0 for frame in timeline)
+    assert timeline[-1]["recorded_queue_total"] is not None
 
-    assert result["mode"] == "xgboost_model_scenario"
-    assert result["duration_minutes"] == 60
-    assert len(result["timeline"]) == 13
-    assert len(result["baseline_timeline"]) == 13
-    assert len(result["timeline"][0]["roads"]) == 80
-    assert len(result["network_geometry"]["roads"]) == 80
-    assert result["experiment"]["signal_timings"]["north_south_green_seconds"] == 60
-    assert result["experiment"]["signal_timings"]["east_west_green_seconds"] == 30
-    assert result["traffic_comparison"]["queue_at_60m"]["proposed"] != result["traffic_comparison"]["queue_at_60m"]["baseline"]
-    assert any("not a native SUMO run" in note for note in result["notes"])
-    assert all("vehicle_positions" not in frame for frame in result["timeline"])
+
+def test_the_old_scenario_name_changes_nothing():
+    """Earlier versions added a made-up percentage for a named scenario."""
+    assert get_simulation_scenario(scenario="baseline")["timeline"] == get_simulation_scenario(scenario="adaptive")["timeline"]
+
+
+def test_snapshot_reports_its_own_accuracy():
+    snapshot = get_simulation_snapshot()
+    assert snapshot["queue_now"] >= 0 and snapshot["recorded_queue_30min"] >= 0
+    assert 0 < snapshot["model_metrics"]["level_accuracy_percent"] <= 100

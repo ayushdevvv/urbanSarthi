@@ -57,8 +57,9 @@ MAX_COVERAGE_CELLS = 45000
 def _simple_feed(db: Session, now: datetime, known: set[str]) -> tuple[list[dict], int]:
     """Nodes that post to /iot/telemetry instead of registering here, and their readings in the last 24 hours."""
     try:
-        last = db.execute(text("SELECT f.device_id, f.received_at, f.payload FROM field_live f JOIN (SELECT device_id, MAX(id) AS id FROM field_live GROUP BY device_id) x ON f.id = x.id")).all()
-        recent = db.scalar(text("SELECT COUNT(*) FROM field_live WHERE received_at >= :since"), {"since": (now - timedelta(hours=24)).isoformat()}) or 0
+        # Boards named TEST-… were used on the bench and are not part of the network.
+        last = db.execute(text("SELECT f.device_id, f.received_at, f.payload FROM field_live f JOIN (SELECT device_id, MAX(id) AS id FROM field_live GROUP BY device_id) x ON f.id = x.id WHERE UPPER(f.device_id) NOT LIKE 'TEST%'")).all()
+        recent = db.scalar(text("SELECT COUNT(*) FROM field_live WHERE received_at >= :since AND UPPER(device_id) NOT LIKE 'TEST%'"), {"since": (now - timedelta(hours=24)).isoformat()}) or 0
     except SQLAlchemyError:      # a server that has never had this kind of node
         db.rollback()
         return [], 0
@@ -448,7 +449,7 @@ def coverage(min_latitude: float | None = Query(None, ge=-90, le=90), min_longit
         "coverage_percent": round(covered_in_area / expected * 100, 2) if expected else None,
         "total_unobserved_cells": len(gaps), "unobserved_cells_returned": min(len(gaps), gap_limit),
         "online_sensor_vehicles": len(online_vehicles), "unobserved_cells": gaps[:gap_limit],
-        "note": "Coverage is a coarse sensor-grid planning aid, not road-network coverage certification. Blank cells are monitoring gaps, not clean-air claims. Vehicle suggestions are advisory and never dispatch vehicles automatically.",
+        "note": "This is a rough guide for planning drives. An empty square means nobody measured there, not that the air is clean. No vehicle is sent automatically.",
     }
 
 

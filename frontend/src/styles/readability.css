@@ -1,0 +1,37 @@
+/* Small readability fixes. Loaded last, so the older style files stay as they are. */
+
+/* Grey text that was too faint to read comfortably. */
+.us-lp .lp-feature p{color:#47594f}
+.us-lp.dark .lp-feature p,.dark .us-lp .lp-feature p{color:#c3cec8}
+.theme-root .ul-lab .ul-tabs button{color:#4a5c50}
+.theme-root .ul-lab .ul-tabs button.active{color:#1f4431}
+.theme-root .ul-lab .ul-dropzone:not(.has-file)>p,.theme-root .ul-lab .ul-empty-evidence>p,.theme-root .ul-lab .ul-control small{color:#4d6055}
+.theme-root.dark-theme .ul-lab .ul-tabs button,.theme-root.dark-theme .ul-lab .ul-dropzone:not(.has-file)>p,.theme-root.dark-theme .ul-lab .ul-empty-evidence>p,.theme-root.dark-theme .ul-lab .ul-control small{color:#c6d0ca}
+.theme-root .ul-lab .ul-class-row>span,.theme-root .ul-lab .ul-annotated-details summary{color:#3d5246}
+.theme-root.dark-theme .ul-lab .ul-class-row>span,.theme-root.dark-theme .ul-lab .ul-annotated-details summary{color:#d4dcd7}
+.theme-root .ul-lab :is(.ul-file-meta>span,.ul-report-status small,.ul-report-foot>div>span){color:#4a5c50}
+.theme-root :is(.ta-metric-card>span,.ta-phase-row>div:first-child>small,.ta-phase-row>small,.ta-forecast-engine,.ta-chart-axis>span,.ta-forecast-footnote,.ta-caveats>span){color:#4d6055}
+.theme-root .mobile-intelligence-page .mobile-intelligence-footer>span{color:#4f6356}
+.theme-root.dark-theme .ul-lab :is(.ul-file-meta>span,.ul-report-status small,.ul-report-status em,.ul-report-foot>div>span),.theme-root.dark-theme :is(.ta-evidence-source>span,.ta-metric-card>span,.ta-phase-row>div:first-child>small,.ta-phase-row>small,.ta-forecast-engine,.ta-chart-axis>span,.ta-forecast-footnote,.ta-caveats>span){color:#c6d0ca}
+.theme-root.dark-theme .mobile-intelligence-page .mobile-intelligence-footer>span{color:#c6ced8}
+.theme-root .monitor-kicker{color:#4f6356}
+.theme-root.dark-theme .monitor-kicker{color:#c6ced8}
+
+.theme-root.dark-theme :is(.mobile-connect-activity strong,.mobile-protocol-url>span,.mobile-protocol-url>button){color:#8fd6b0}
+
+/* Phones: the whole page title, on two lines if it has to be. */
+@media(max-width:800px){
+  .theme-root .authority-app .crumb b,.authority-app .topbar .crumb b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal;overflow-wrap:normal;font-size:15px;line-height:1.2}
+  .theme-root .authority-app .topbar .top-actions{flex:none}
+  .theme-root .authority-app .topbar .top-actions>*{flex:none}
+  .theme-root .authority-app .topbar .top-actions svg{flex:none}
+  .theme-root .authority-app .topbar .top-actions .icon-btn{width:36px;padding:0!important;display:grid;place-items:center}
+}
+
+/* Phones: six AQI names don't fit in one row without breaking a word, so they become a small colour key. */
+@media(max-width:600px){
+  .us-aqi-scale p{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:6px 10px;margin-top:10px}
+  .us-aqi-scale span{display:flex;align-items:center;gap:6px;text-align:left}
+  .us-aqi-scale span:before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--band)}
+  .us-aqi-scale span b{overflow-wrap:normal;white-space:nowrap}
+}

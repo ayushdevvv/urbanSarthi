@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 import pytest
 
 
@@ -32,7 +34,7 @@ def test_citizen_incident_reporting_lifecycle(client):
     assert response.status_code == 200
     sub_data = response.json()
     ref_id = sub_data["reference_id"]
-    assert ref_id.startswith("INC-2026-")
+    assert re.fullmatch(r"INC-20\d\d-[0-9A-F]{6}", ref_id)
     assert sub_data["status"] == "submitted"
 
     # 2. Citizen queries status of the report via Chat

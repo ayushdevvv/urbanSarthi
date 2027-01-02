@@ -109,7 +109,7 @@ def call_llm_synthesis(
                         ],
                     }
                 ],
-                "generationConfig": {"temperature": 0.2, "maxOutputTokens": 800},
+                "generationConfig": {"temperature": 0.2, "maxOutputTokens": 2000},
             }
             resp = httpx.post(url, headers={"x-goog-api-key": api_key}, json=payload, timeout=12.0)
             if resp.status_code == 200:
@@ -128,7 +128,7 @@ def call_llm_synthesis(
                     },
                 ],
                 "temperature": 0.2,
-                "max_tokens": 800,
+                "max_tokens": 2000,
             }
             resp = httpx.post(
                 url,

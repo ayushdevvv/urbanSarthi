@@ -10,8 +10,8 @@ import { ErrorNotice } from '../../components/shared/Toast.jsx';
 import { useApp } from '../../context/AppContext.jsx';
 import { api } from '../../services/api/client.js';
 import { findPlace, locateMe } from '../../services/places.js';
-import { googleMapsUrl, measuredAir, planRoutes, PREFERENCES, sortRoutes, VEHICLES } from '../../services/routeOptions.js';
-import { formatCo2, formatDistance, formatDuration, formatTime } from '../../utils/format.js';
+import { googleMapsUrl, measuredAir, planRoutes, preferencesFor, sortRoutes, VEHICLES } from '../../services/routeOptions.js';
+import { formatCo2, formatDistance, formatArrival, formatDuration, formatTime } from '../../utils/format.js';
 
 const COLORS = ['#1f8a62', '#3b6fb5', '#a8681f'];
 
@@ -31,7 +31,8 @@ export default function RoutePlannerPage() {
   const turn = useRef(0);
   const results = useRef(null);
 
-  const order = VEHICLES[trip?.vehicle || vehicle].always || preference;
+  const wanted = trip?.vehicle || vehicle;
+  const order = VEHICLES[wanted].always || (preferencesFor(wanted).some(([id]) => id === preference) ? preference : 'fastest');
   const routes = useMemo(() => (trip ? sortRoutes(trip.routes, order) : []), [trip, order]);
   const selected = routes.find((route) => route.id === selectedId) || routes[0] || null;
   const fastest = routes.length ? Math.min(...routes.map((route) => route.duration_seconds)) : 0;
@@ -72,7 +73,7 @@ export default function RoutePlannerPage() {
 
   const routeOptions = routes.map((route, index) => ({ id: route.id, color: COLORS[index], selected: route.id === selected?.id, coordinates: route.geometry.coordinates.map(([lng, lat]) => ({ lat, lng })) }));
   const markers = trip ? [{ id: 'from', lat: trip.from.latitude, lng: trip.from.longitude, title: `Start: ${trip.from.label}` }, { id: 'to', lat: trip.to.latitude, lng: trip.to.longitude, title: `End: ${trip.to.label}`, kind: 'critical' }] : [];
-  const name = (route, index) => (index === 0 ? { fastest: 'Fastest route', shortest: 'Shortest route', cleanest: measuredAir(route) ? 'Cleanest air route' : 'Least fuel route' }[order] : `Option ${index + 1}`);
+  const name = (route, index) => (index === 0 ? { fastest: 'Fastest route', shortest: 'Shortest route', cleanest: 'Least CO₂ route' }[order] : `Option ${index + 1}`);
 
   return <div className="us-page">
     <PageIntro title="Where are you going?" description="Compare real road routes by time, distance and CO₂."/>
@@ -81,7 +82,7 @@ export default function RoutePlannerPage() {
         <PlaceField label="From" value={fromText} onChange={setFromText} placeholder="Starting point"><button type="button" className="icon-btn" aria-label="Use my location" title="Use my location" onClick={useHere} disabled={Boolean(busy)}><LocateFixed size={17} className={busy === 'locate' ? 'us-spin' : ''}/></button></PlaceField>
         <PlaceField label="To" value={toText} onChange={setToText} placeholder="Where to?"><button type="button" className="icon-btn" aria-label="Swap start and destination" title="Swap" onClick={() => { setFromText(toText); setToText(fromText); }}><ArrowUpDown size={17}/></button></PlaceField>
         <div className="us-field"><label htmlFor="vehicle">Travelling by</label><select id="vehicle" value={vehicle} onChange={(event) => { setVehicle(event.target.value); if (trip) search(false, { vehicle: event.target.value }); }}>{Object.entries(VEHICLES).map(([id, item]) => <option key={id} value={id}>{item.label}</option>)}</select></div>
-        <fieldset className="us-segment" disabled={Boolean(VEHICLES[vehicle].always)}><legend>Show first</legend><div>{PREFERENCES.map(([id, label]) => <button key={id} type="button" aria-pressed={order === id} className={order === id ? 'on' : ''} onClick={() => { setPreference(id); setSelectedId(null); }}>{label}</button>)}</div></fieldset>
+        <fieldset className="us-segment" disabled={Boolean(VEHICLES[vehicle].always)}><legend>Show first</legend><div>{preferencesFor(vehicle).map(([id, label]) => <button key={id} type="button" aria-pressed={order === id} className={order === id ? 'on' : ''} onClick={() => { setPreference(id); setSelectedId(null); }}>{label}</button>)}</div></fieldset>
         {vehicle === 'ambulance' && <p className="us-emergency"><Phone size={16}/><span>In an emergency call <a href="tel:108">108</a> or <a href="tel:112">112</a>. Ambulances always get the fastest route.</span></p>}
         <button className="primary us-big" type="submit" disabled={busy === 'plan'}><Navigation size={17}/>{busy === 'plan' ? 'Finding routes…' : 'Find routes'}</button>
       </form>
@@ -98,13 +99,13 @@ export default function RoutePlannerPage() {
           <button type="button" className="us-route-pick" aria-pressed={isOn} onClick={() => setSelectedId(route.id)}>
             <span className="us-route-name"><i/>{name(route, index)}</span>
             <strong>{formatDuration(route.duration_seconds)}</strong>
-            <span className="us-route-facts"><span>{formatDistance(route.distance_meters)}</span>{route.co2 != null && <span><Leaf size={14}/>{route.co2 === 0 ? 'No tailpipe CO₂' : `${formatCo2(route.co2)} CO₂`}</span>}<span>{extra > 0 ? `+${extra} min` : `Arrive ${formatTime(Date.now() + route.duration_seconds * 1000)}`}</span></span>
+            <span className="us-route-facts"><span>{formatDistance(route.distance_meters)}</span>{route.co2 != null && <span><Leaf size={14}/>{route.co2 === 0 ? 'No tailpipe CO₂' : `${formatCo2(route.co2)} CO₂`}</span>}<span>{extra > 0 ? `+${formatDuration(extra * 60)}` : formatArrival(Date.now() + route.duration_seconds * 1000)}</span></span>
             {air && <span className="us-route-air"><Wind size={14}/>PM2.5 measured by our bus sensors on this road: {Math.round(air.average_pm25_ugm3)} µg/m³</span>}
           </button>
           <div className="us-route-actions"><button type="button" className="utility" onClick={() => save(route)} disabled={saved[route.id] || busy === `save-${route.id}`}>{saved[route.id] ? <BookmarkCheck size={15}/> : <Bookmark size={15}/>}{saved[route.id] ? 'Saved' : 'Save trip'}</button><a className="utility" href={googleMapsUrl({ ...trip, route })} target="_blank" rel="noreferrer"><ExternalLink size={15}/>Google Maps</a></div>
         </article>;
       })}</div>
-      <p className="us-muted">{routes.length === 1 ? 'The map has only one sensible route for this trip. ' : ''}Times are for normal road speeds, without live traffic. CO₂ is an estimate for the vehicle you picked.</p>
+      <p className="us-muted">{routes.length === 1 ? 'The map has only one sensible route for this trip. ' : ''}Times are for normal road speeds, without live traffic.{VEHICLES[trip.vehicle].topKmh ? ` They stay within the ${VEHICLES[trip.vehicle].topKmh} km/h limit for this vehicle.` : trip.vehicle === 'ambulance' ? ' With a siren an ambulance may be quicker.' : ''} {VEHICLES[trip.vehicle].gramsPerKm > 0 ? 'CO₂ is an estimate from distance and time.' : ''}</p>
       <NearbyPlaces place={trip.to}/>
     </section>}
   </div>;

@@ -22,3 +22,10 @@
 .us-filed,.us-tracked{display:grid;gap:9px;padding:16px;border-radius:14px;background:var(--surface2)}.us-filed p,.us-tracked p{margin:0;line-height:1.5}.us-tracked{margin-top:14px}.us-tracked small{color:var(--muted)}
 .us-chat>footer{padding:10px 16px;border-top:1px solid var(--border);font-size:13px}.us-chat>footer a{color:inherit}
 @media(max-width:600px){.us-chat{right:0;left:0;bottom:0;width:100%;height:min(82dvh,640px);border-radius:18px 18px 0 0}.us-chat-open{right:12px;bottom:calc(74px + env(safe-area-inset-bottom))}.authority-app .us-chat-open{bottom:14px}}
+.us-chat-open span{overflow:hidden;white-space:nowrap}
+.us-chat-open.is-tucked{width:50px;padding:0;justify-content:center;gap:0}.us-chat-open.is-tucked span{width:0}
+.us-chat-open.is-tucked:is(:hover,:focus-visible){width:auto;padding:0 18px 0 15px;gap:8px}.us-chat-open.is-tucked:is(:hover,:focus-visible) span{width:auto}
+.us-chat-ideas.is-inline{margin-top:10px}.us-chat-ideas.is-inline button{display:inline-flex;align-items:center;gap:6px;font-weight:650;border-color:#2a6f5a}
+/* Room under the last row, so it can always be scrolled clear of the button. */
+.authority-app .content,.citizen-app .us-page,.us-page{padding-bottom:84px}
+@media(max-width:600px){.us-chat-open,.us-chat-open.is-tucked,.us-chat-open.is-tucked:is(:hover,:focus-visible){width:50px;padding:0;justify-content:center;gap:0}.us-chat-open span,.us-chat-open.is-tucked:is(:hover,:focus-visible) span{width:0}}

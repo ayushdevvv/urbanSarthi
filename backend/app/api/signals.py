@@ -18,8 +18,8 @@ def list_signal_plans(db: Session = Depends(get_db), junction_id: int | None = N
     query = select(SignalPlan).order_by(SignalPlan.created_at.desc())
     if junction_id is not None:
         query = query.where(SignalPlan.junction_id == junction_id)
-    if status_filter:
-        query = query.where(SignalPlan.status == status_filter)
+    # Archived drafts stay in the database but are only listed when asked for.
+    query = query.where(SignalPlan.status == status_filter) if status_filter else query.where(SignalPlan.status != "archived")
     return list(db.scalars(query.limit(max(1, min(limit, 300)))))
 
 

@@ -16,6 +16,8 @@ async function waitForFallbackGrace(startedAt, graceMs = FALLBACK_GRACE_MS) {
 
 export const API_BASE_URL = (import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || DEFAULT_API_URL).replace(/\/$/, '');
 
+const UNREACHABLE = 'Our server isn’t answering. Check your internet connection and try again in a minute.';
+
 export class ApiError extends Error {
   constructor(message, status, payload) {
     super(message);
@@ -136,7 +138,7 @@ export async function request(path, options = {}) {
     const saved = isExternalAbort ? null : returnSaved(reason);
     if (saved !== null) return saved;
     if (!isExternalAbort) publishStatus({ type: 'offline', path: cacheKey, reason });
-    throw new ApiError(isExternalAbort ? 'The request was cancelled.' : `${reason} Please check your connection and try again.`, 0, error || lastTransportError);
+    throw new ApiError(isExternalAbort ? 'The request was cancelled.' : controller.signal.aborted ? 'This is taking too long. Please try again in a minute.' : UNREACHABLE, 0, error || lastTransportError);
   } finally {
     globalThis.clearTimeout(timeoutId);
     externalSignal?.removeEventListener?.('abort', onExternalAbort);
@@ -150,7 +152,9 @@ export async function request(path, options = {}) {
     const saved = returnSaved(reason);
     if (saved !== null) return saved;
     publishStatus({ type: 'offline', path: cacheKey, reason });
-    throw new ApiError(lastTransportError?.message || reason, response?.status || 0, { cause: lastTransportError });
+    // Show what the server said ("another video is being counted"), never the browser's own "Failed to fetch".
+    const said = response ? await response.json().then((body) => (typeof body?.detail === 'string' ? body.detail : ''), () => '') : '';
+    throw new ApiError(said || UNREACHABLE, response?.status || 0, { cause: lastTransportError });
   }
 
   const contentType = response.headers.get('content-type') || '';

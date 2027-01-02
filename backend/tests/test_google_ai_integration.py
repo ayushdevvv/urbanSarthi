@@ -1,198 +1,66 @@
-from __future__ import annotations
+"""The optional language model. It is replaced by a stand-in here: no key, no internet."""
+import json
 
-from types import SimpleNamespace
+import pytest
 
-from app.services.agents import base as google_base
-from app.services.agents import authority_agent
-from app.services import traffic_ops_agent
-from app.api import agent as agent_api
-
-
-class FakeResponse:
-    def __init__(self, status_code: int, payload: dict):
-        self.status_code = status_code
-        self._payload = payload
-
-    def json(self):
-        return self._payload
+from app.services.agents import base, citizen_agent, understand as module
+from app.services.agents.understand import understand
 
 
-def _candidate(text: str) -> dict:
-    return {"candidates": [{"content": {"parts": [{"text": text}]}}]}
+@pytest.fixture()
+def no_keys(monkeypatch):
+    for name in ("GEMINI_API_KEY", "OPENAI_API_KEY", "GROQ_API_KEY"):
+        monkeypatch.setenv(name, "")
 
 
-def test_google_model_defaults_and_environment_overrides(monkeypatch):
-    monkeypatch.delenv("GOOGLE_AI_PRIMARY_MODEL", raising=False)
-    monkeypatch.delenv("GOOGLE_AI_FALLBACK_MODEL", raising=False)
-    primary, fallback = google_base.get_google_models()
-    assert primary == "gemini-3.8-flash"
-    assert fallback == "gemma-4-26b-a4b-it"
-
-    monkeypatch.setenv("GOOGLE_AI_PRIMARY_MODEL", "gemini-test-primary")
-    monkeypatch.setenv("GOOGLE_AI_FALLBACK_MODEL", "gemma-test-fallback")
-    assert google_base.get_google_models() == ("gemini-test-primary", "gemma-test-fallback")
+def _model_says(monkeypatch, reply):
+    monkeypatch.setattr(module, "get_llm_provider", lambda: ("groq", "stand-in", "stand-in"))
+    monkeypatch.setattr(module, "call_llm_synthesis", lambda *args: reply if isinstance(reply, str) else json.dumps(reply))
 
 
-def test_google_api_key_is_server_side_and_optional(monkeypatch):
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
-    monkeypatch.setattr(google_base.settings, "gemini_api_key", "")
-    assert google_base.get_google_api_key() == ""
-    assert google_base.get_llm_provider() == ("fallback", None, None)
-
-    monkeypatch.setenv("GEMINI_API_KEY", "server-secret")
-    assert google_base.get_google_api_key() == "server-secret"
-    provider, key, model = google_base.get_llm_provider()
-    assert (provider, key, model) == ("google", "server-secret", google_base.get_google_models()[0])
+def test_without_a_key_nothing_is_sent(no_keys, monkeypatch):
+    monkeypatch.setattr(base.httpx, "post", lambda *a, **k: pytest.fail("no request may leave without a key"))
+    assert base.get_llm_provider()[0] == "fallback"
+    assert understand("hello", [], "citizen", "en") is None
+    assert base.call_llm_synthesis("s", "q", []) is None
 
 
-def test_gemini_primary_model_returns_actual_model_used(monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
-    monkeypatch.setenv("GOOGLE_AI_PRIMARY_MODEL", "gemini-3.8-flash")
-    calls = []
-
-    def fake_post(url, **kwargs):
-        calls.append((url, kwargs))
-        return FakeResponse(200, _candidate("Evidence-based answer"))
-
-    monkeypatch.setattr(google_base.httpx, "post", fake_post)
-    text, model = google_base.call_llm_synthesis_with_info("system", "question", [{"queue": 7}])
-    assert text == "Evidence-based answer"
-    assert model == "gemini-3.8-flash"
-    assert len(calls) == 1
-    assert calls[0][0].endswith("/gemini-3.8-flash:generateContent")
-    assert calls[0][1]["headers"]["x-goog-api-key"] == "test-key"
-    assert "systemInstruction" in calls[0][1]["json"]
-    assert "evidence_json" in calls[0][1]["json"]["contents"][0]["parts"][0]["text"]
+@pytest.mark.parametrize("name, provider", [("GEMINI_API_KEY", "gemini"), ("OPENAI_API_KEY", "openai"), ("GROQ_API_KEY", "groq")])
+def test_any_one_key_switches_it_on(no_keys, monkeypatch, name, provider):
+    monkeypatch.setenv(name, "stand-in")
+    assert base.get_llm_provider()[:2] == (provider, "stand-in")
 
 
-def test_gemma_fallback_is_used_when_gemini_is_rate_limited(monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
-    monkeypatch.setenv("GOOGLE_AI_PRIMARY_MODEL", "gemini-3.8-flash")
-    monkeypatch.setenv("GOOGLE_AI_FALLBACK_MODEL", "gemma-4-26b-a4b-it")
-    urls = []
-
-    def fake_post(url, **kwargs):
-        urls.append(url)
-        if "gemini-3.8-flash" in url:
-            return FakeResponse(429, {"error": {"message": "rate limited"}})
-        return FakeResponse(200, _candidate("Fallback answer"))
-
-    monkeypatch.setattr(google_base.httpx, "post", fake_post)
-    text, model = google_base.call_llm_synthesis_with_info("system", "question", [])
-    assert text == "Fallback answer"
-    assert model == "gemma-4-26b-a4b-it"
-    assert len(urls) == 2
+def test_a_failed_call_falls_back_to_our_own_rules(no_keys, monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "stand-in")
+    def broken(*args, **kwargs):
+        raise base.httpx.ConnectError("offline")
+    monkeypatch.setattr(base.httpx, "post", broken)
+    assert understand("anything", [], "citizen", "en") is None
 
 
-def test_google_ai_failure_fails_open_to_deterministic_mode(monkeypatch):
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
-    monkeypatch.setattr(google_base.settings, "gemini_api_key", "")
-    monkeypatch.setattr(google_base.httpx, "post", lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not call provider")))
-    text, model = google_base.call_llm_synthesis_with_info("system", "question", [])
-    assert text is None and model is None
-
-    result = google_base.AgentExecutionResult(
-        agent_role="citizen", query="test", response_text="deterministic result", steps=[],
-        tools_called=[], data_mode="unavailable", data_mode_label="No provider data",
-    ).to_dict()
-    assert result["llm_engine"]["provider"] == "deterministic"
-    assert result["llm_engine"]["is_active"] is False
+def test_the_model_may_reword_a_question(monkeypatch):
+    _model_says(monkeypatch, {"rewrite": "route to Gomti Nagar"})
+    assert understand("I am late for class in Gomti Nagar", [], "citizen", "en") == {"rewrite": "route to Gomti Nagar"}
 
 
-def test_traffic_ops_agent_uses_complete_deterministic_tools_when_ai_unavailable(monkeypatch):
-    monkeypatch.setattr(traffic_ops_agent, "_run_google_adk", lambda *args, **kwargs: (None, None, {}, "quota unavailable"))
-    monkeypatch.setattr(traffic_ops_agent, "run_forecast", lambda *args, **kwargs: {
-        "mode": "xgboost_model_scenario", "engine": "trained-xgboost-60min-scenario",
-        "timeline": [{"minute": 0, "queue_total": 12}, {"minute": 60, "queue_total": 10}],
-        "summary": {"queue_change_vs_baseline_percent": -2.0},
-        "training_data": {"records": 100},
-        "notes": ["Forecast, not a native vehicle simulation."],
-    })
-    result = traffic_ops_agent.run_ops_agent(
-        report={"total_vehicles": 25, "video": {"sampled_frames": 10}, "counts": {"car": 20, "bus": 2, "truck": 3}},
-        prompt="review this clip", scenario="baseline", cycle_seconds=90,
-    )
-    assert result["agent_mode"] == "deterministic_tool_fallback"
-    assert set(result["tools_called"]) == {
-        "inspect_video_evidence", "calculate_video_emissions", "draft_signal_timing", "run_60_minute_traffic_forecast"
-    }
-    assert result["human_review_required"] is True
-    assert result["physical_dispatch_enabled"] is False
-    assert result["tool_results"]["run_60_minute_traffic_forecast"]["mode"] == "xgboost_model_scenario"
+def test_the_model_may_not_file_a_report(monkeypatch):
+    _model_says(monkeypatch, {"rewrite": "report accident at Hazratganj"})
+    assert understand("tell me a story about an accident", [], "citizen", "en") is None
 
 
-def test_traffic_ops_agent_reports_google_adk_model_and_fills_skipped_tools(monkeypatch):
-    monkeypatch.setattr(traffic_ops_agent, "_run_google_adk", lambda *args, **kwargs: (
-        "Reviewed evidence and created a safe draft.", "gemini-3.8-flash", {"inspect_video_evidence": {"total_vehicles": 5}}, None
-    ))
-    monkeypatch.setattr(traffic_ops_agent, "run_forecast", lambda *args, **kwargs: {
-        "mode": "xgboost_model_scenario", "engine": "forecast", "timeline": [], "summary": {}
-    })
-    result = traffic_ops_agent.run_ops_agent(
-        report={"total_vehicles": 5, "counts": {"car": 5}}, prompt="review", scenario="baseline"
-    )
-    assert result["agent_mode"] == "google_adk_gemini_tool_calling"
-    assert result["llm_provider"] == "Google AI"
-    assert result["llm_model"] == "gemini-3.8-flash"
-    assert "draft_signal_timing" in result["tool_results"]
-    assert result["physical_dispatch_enabled"] is False
+@pytest.mark.parametrize("answer, kept", [("PM2.5 is dust finer than 2.5 micrometres.", True), ("The auto fare is 73 rupees.", False)])
+def test_a_number_from_nowhere_is_refused(monkeypatch, answer, kept):
+    _model_says(monkeypatch, {"answer": answer})
+    assert bool(understand("tell me", [], "citizen", "en")) is kept
 
 
-def test_authority_agent_never_invents_improvement_when_scenario_fails(monkeypatch):
-    monkeypatch.setattr(authority_agent, "get_simulation_scenario", lambda **kwargs: (_ for _ in ()).throw(RuntimeError("offline")))
-    monkeypatch.setattr(authority_agent, "call_llm_synthesis_with_info", lambda *args, **kwargs: (None, None))
-    result = authority_agent.run_authority_agent("simulate a signal intervention")
-    assert result["simulation"]["status"] == "unavailable"
-    assert result["simulation"]["projected_queue_delta_pct"] is None
-    assert "14.5" not in result["response"]
-    assert all("14.5" not in str(item) for item in result["recommendations"])
+@pytest.mark.parametrize("reply", ["", "Sure! Here you go", "{not json}", "{}"])
+def test_a_reply_we_cannot_read_is_ignored(monkeypatch, reply):
+    _model_says(monkeypatch, reply)
+    assert understand("question", [], "authority", "en") is None
 
 
-def test_authority_agent_uses_actual_forecast_queue_fields(monkeypatch):
-    monkeypatch.setattr(authority_agent, "get_simulation_scenario", lambda **kwargs: {
-        "mode": "trained_model_scenario",
-        "timeline": [{"minute": 0, "queue_total": 120}, {"minute": 30, "queue_total": 90}],
-        "models": {"horizon_30": {"level_accuracy_percent": 81.2}},
-    })
-    monkeypatch.setattr(authority_agent, "call_llm_synthesis_with_info", lambda *args, **kwargs: (None, None))
-    result = authority_agent.run_authority_agent("simulate demand surge")
-    assert result["simulation"]["status"] == "available"
-    assert result["simulation"]["initial_queue_vehicles"] == 120
-    assert result["simulation"]["projected_queue_vehicles"] == 90
-    assert result["simulation"]["projected_queue_delta_pct"] == -25.0
-    assert result["simulation"]["model_accuracy"] == 81.2
-
-
-def test_agent_status_does_not_claim_live_google_connectivity_from_key_alone(monkeypatch):
-    from app.services import traffic_simulation
-
-    monkeypatch.setattr(traffic_simulation, "get_simulation_snapshot", lambda: {"mode": "sumo_model", "road_count": 80})
-    monkeypatch.setattr(agent_api, "get_llm_provider", lambda: ("google", "test-key", "gemini-3.8-flash"))
-    monkeypatch.setattr(agent_api, "get_google_api_key", lambda: "test-key")
-    monkeypatch.setattr(agent_api, "get_google_models", lambda: ("gemini-3.8-flash", "gemma-4-26b-a4b-it"))
-    monkeypatch.setattr(agent_api, "_google_adk_ready", lambda: True)
-
-    result = agent_api.agent_status()
-    assert result["llm_engine"]["credentials_configured"] is True
-    assert result["llm_engine"]["connectivity"] == "not_checked"
-    assert result["llm_engine"]["is_live_llm"] is False
-    assert result["llm_engine"]["adk_tool_calling_ready"] is True
-
-
-def test_deterministic_fallback_note_matches_google_key_state(monkeypatch):
-    result_args = dict(
-        agent_role="citizen", query="test", response_text="rules result", steps=[],
-        tools_called=[], data_mode="forecast", data_mode_label="Forecast",
-    )
-    monkeypatch.setenv("GEMINI_API_KEY", "configured-key")
-    configured = google_base.AgentExecutionResult(**result_args).to_dict()
-    assert "credentials are configured" in configured["llm_engine"]["note"]
-    assert "Configure GEMINI_API_KEY" not in configured["llm_engine"]["note"]
-
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
-    monkeypatch.setattr(google_base.settings, "gemini_api_key", "")
-    unconfigured = google_base.AgentExecutionResult(**result_args).to_dict()
-    assert "not configured" in unconfigured["llm_engine"]["note"]
+def test_emergencies_never_wait_for_the_model(monkeypatch):
+    monkeypatch.setattr(citizen_agent, "understand", lambda *a, **k: pytest.fail("an emergency must be answered at once"), raising=False)
+    assert "112" in citizen_agent.run_citizen_agent("someone is hurt on Ashok Marg", latitude=26.8467, longitude=80.9462, precise=False)["response"]

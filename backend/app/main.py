@@ -1,5 +1,5 @@
 from contextlib import asynccontextmanager
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
@@ -27,6 +27,17 @@ app = FastAPI(
     docs_url="/docs" if settings.app_env != "production" or __import__("os").getenv("ENABLE_API_DOCS")=="true" else None,
     redoc_url="/redoc" if settings.app_env != "production" or __import__("os").getenv("ENABLE_API_DOCS")=="true" else None,
 )
+
+@app.middleware("http")
+async def limit_video_uploads(request: Request, call_next):
+    # Added before CORS, so that a refusal still carries the headers the website needs to read it.
+    if request.method == "POST" and request.url.path.endswith("/traffic-detection/analyze-video"):
+        try:
+            traffic_detection.refuse_video_early(request)
+        except HTTPException as refused:
+            return JSONResponse({"detail": refused.detail}, status_code=refused.status_code)
+    return await call_next(request)
+
 
 app.add_middleware(
     CORSMiddleware,

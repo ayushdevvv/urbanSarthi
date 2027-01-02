@@ -33,6 +33,13 @@ export const formatCo2 = (grams) => (grams == null || !Number.isFinite(Number(gr
 /** "−31%" / "+8%" / "no change", with a real minus sign. */
 export const formatChange = (percent) => (percent == null || !Number.isFinite(Number(percent)) ? '—' : Math.abs(percent) < 1 ? 'no change' : `${percent > 0 ? '+' : '−'}${Math.abs(percent).toFixed(0)}%`);
 
+/** "Arrive 2:22 pm", with the day when it is not today. */
+export function formatArrival(time, now = Date.now()) {
+  const day = (value) => new Date(new Date(value).toDateString()).getTime();
+  const days = Math.round((day(time) - day(now)) / 86400000);
+  return `Arrive ${days === 1 ? 'tomorrow, ' : days > 1 ? `${new Date(time).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}, ` : ''}${formatTime(time)}`;
+}
+
 /** City notices that still matter: not past their end date, or posted in the last two weeks if they have none. */
 export const currentNotices = (alerts) => (Array.isArray(alerts) ? alerts : []).filter((item) => {
   if (item.category === 'incident' || item.status !== 'active') return false;

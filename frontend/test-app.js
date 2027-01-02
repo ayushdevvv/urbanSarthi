@@ -7,7 +7,7 @@ import { build } from 'vite';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const out = path.join(root, 'node_modules', '.app-test');
-await build({ root, logLevel: 'error', configFile: false, publicDir: false, build: { ssr: true, outDir: out, emptyOutDir: true, rollupOptions: { input: { metro: 'src/services/metroPlanner.js', cpcb: 'src/services/cpcb.js', air: 'src/services/airQuality.js', plans: 'src/services/signalPlans.js', routes: 'src/services/routeOptions.js', routing: 'src/services/publicRouting.js', format: 'src/utils/format.js', hindi: 'src/context/translationRuntime.js', client: 'src/services/api/client.js', roads: 'src/services/gridRoads.js', areas: 'src/services/roadAreas.js', stations: 'src/services/hindiStations.js' }, preserveEntrySignatures: 'exports-only', output: { entryFileNames: '[name].mjs', chunkFileNames: '[name].mjs' } } } });
+await build({ root, logLevel: 'error', configFile: false, publicDir: false, build: { ssr: true, outDir: out, emptyOutDir: true, rollupOptions: { input: { metro: 'src/services/metroPlanner.js', cpcb: 'src/services/cpcb.js', air: 'src/services/airQuality.js', plans: 'src/services/signalPlans.js', routes: 'src/services/routeOptions.js', routing: 'src/services/publicRouting.js', format: 'src/utils/format.js', hindi: 'src/context/translationRuntime.js', client: 'src/services/api/client.js', roads: 'src/services/gridRoads.js', areas: 'src/services/roadAreas.js', stations: 'src/services/hindiStations.js', costs: 'src/services/tripCosts.js' }, preserveEntrySignatures: 'exports-only', output: { entryFileNames: '[name].mjs', chunkFileNames: '[name].mjs' } } } });
 const load = (name) => import(pathToFileURL(path.join(out, `${name}.mjs`)));
 const memory = new Map();
 const storage = { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v), removeItem: (k) => memory.delete(k) };
@@ -15,7 +15,7 @@ Object.assign(globalThis, { localStorage: storage, sessionStorage: storage });
 let count = 0;
 const test = async (name, run) => { await run(); count += 1; console.log(`✓ ${name}`); };
 
-const metro = await load('metro'), cpcb = await load('cpcb'), air = await load('air'), plans = await load('plans'), routes = await load('routes'), format = await load('format'), hindi = await load('hindi'), client = await load('client'), roads = await load('roads'), routing = await load('routing'), areas = await load('areas'), stations = await load('stations');
+const metro = await load('metro'), cpcb = await load('cpcb'), air = await load('air'), plans = await load('plans'), routes = await load('routes'), format = await load('format'), hindi = await load('hindi'), client = await load('client'), roads = await load('roads'), routing = await load('routing'), areas = await load('areas'), stations = await load('stations'), costs = await load('costs');
 
 await test('metro: direct, interchange and wrong-city journeys', () => {
   const direct = metro.planMetroJourney('Rajiv Chowk', 'Akshardham').options[0];
@@ -46,9 +46,22 @@ await test('signal plans: worse plans are called worse', async () => {
   ['avg_wait_s', 'avg_queue', 'co2_kg'].forEach((key) => assert.ok(landing.includes(`<b>${format.formatChange(merged[0].change_percent[key])}</b>`), `landing page must match the measured ${key}`));
 });
 await test('grid roads have readable names', async () => { const data = await plans.loadComparisons(); data.roads.forEach((id) => assert.match(roads.gridRoad(id).name, /^(Avenue|1st|2nd|3rd|4th)/)); });
-await test('routes: sorting never treats missing pollution as clean', () => {
-  const list = [{ id: 'a', duration_seconds: 600, distance_meters: 5000, pollution_score: null }, { id: 'b', duration_seconds: 700, distance_meters: 4000, pollution_score: 90 }];
-  assert.equal(routes.sortRoutes(list, 'fastest')[0].id, 'a'); assert.equal(routes.sortRoutes(list, 'cleanest')[0].id, 'b');
+await test('routes: “Least CO₂” goes by CO₂, not by distance', () => {
+  const list = [{ id: 'short', duration_seconds: 900, distance_meters: 4000, co2: 820 }, { id: 'flowing', duration_seconds: 600, distance_meters: 5000, co2: 700 }, { id: 'unknown', duration_seconds: 700, distance_meters: 4500, co2: null }];
+  assert.equal(routes.sortRoutes(list, 'fastest')[0].id, 'flowing'); assert.equal(routes.sortRoutes(list, 'shortest')[0].id, 'short');
+  assert.deepEqual(routes.sortRoutes(list, 'cleanest').map((r) => r.id), ['flowing', 'short', 'unknown']);
+  assert.ok(routes.preferencesFor('car').some(([id]) => id === 'cleanest')); assert.ok(!routes.preferencesFor('walk').some(([id]) => id === 'cleanest'));
+});
+await test('trip costs: same numbers as the server (tests/test_judge_fixes.py)', () => {
+  const { car, two_wheeler: bike, auto, e_rickshaw: rick } = routes.VEHICLES;
+  assert.equal(Math.round(costs.tripCo2(car, 10000, 3600)), 2384); assert.equal(Math.round(costs.tripCo2(car, 10000, 1200)), 1056);
+  assert.equal(Math.round(costs.tripCo2(bike, 10000, 1200)), 454); assert.equal(costs.tripCo2(rick, 10000, 1200), 0);
+  assert.equal(costs.tripSeconds(car, 10000, 600), 600); assert.equal(Math.round(costs.tripSeconds(auto, 10000, 600)), 857);
+});
+await test('arrival: says so when it is another day', () => {
+  const now = new Date('2027-01-02T12:00:00+05:30');
+  assert.doesNotMatch(format.formatArrival(new Date('2027-01-02T13:00:00+05:30'), now), /tomorrow|Jan/i);
+  assert.match(format.formatArrival(new Date('2027-01-03T02:00:00+05:30'), now), /tomorrow|3 Jan/i);
 });
 await test('times without a zone are read as UTC', () => assert.equal(format.formatDateTime('2026-12-27T10:18:51.8'), format.formatDateTime('2026-12-27T10:18:51.8Z')));
 await test('Hindi: whole phrases only, units untouched', () => {
@@ -98,6 +111,10 @@ await test('Hindi metro questions find both stations, in order', () => {
   assert.deepEqual(stations.hindiMetroTrip('चारबाग से हजरतगंज मेट्रो'), ['Charbagh', 'Hazratganj']);
   assert.deepEqual(stations.hindiMetroTrip('मुंशी पुलिया से आलमबाग बस स्टेशन मेट्रो से कैसे जाएँ?'), ['Munshi Pulia', 'Alambagh Bus Station']);
   assert.equal(stations.hindiMetroTrip('मेट्रो कब चलती है?'), null);
+});
+await test('a server that is down is described in plain words', async () => {
+  globalThis.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
+  await assert.rejects(client.api.get('/health-check', { timeoutMs: 300, fallbackGraceMs: 0 }), (error) => { assert.doesNotMatch(error.message, /fetch/i); assert.match(error.message, /server isn’t answering/); return true; });
 });
 fs.rmSync(out, { recursive: true, force: true });
 console.log(`\n${count} checks passed`);

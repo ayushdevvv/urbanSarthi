@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -38,16 +38,20 @@ class CitizenChatRequest(BaseModel):
     query: str = Field(..., min_length=2, max_length=600)
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
+    precise: bool = Field(default=True, description="False when the position is only the centre of the chosen city")
     dest_latitude: float | None = Field(default=None, ge=-90, le=90)
     dest_longitude: float | None = Field(default=None, ge=-180, le=180)
     preference: str = Field(default="balanced")
     language: Literal["en", "hi"] | None = None
+    recent: list[Annotated[str, Field(max_length=600)]] = Field(default=[], max_length=4, description="The person's own last questions in this chat, so that \"bike or metro?\" still knows about the asthma. Not stored.")
 
 
 class AuthorityChatRequest(BaseModel):
     query: str = Field(..., min_length=2, max_length=600)
     latitude: float = Field(default=28.6139, ge=-90, le=90)
     longitude: float = Field(default=77.2090, ge=-180, le=180)
+    language: Literal["en", "hi"] | None = None
+    recent: list[Annotated[str, Field(max_length=600)]] = Field(default=[], max_length=4)
     action_type: str | None = None
     action_payload: dict[str, Any] | None = None
 
@@ -84,6 +88,8 @@ def citizen_agent_chat(payload: CitizenChatRequest, db: Session = Depends(get_db
         dest_longitude=payload.dest_longitude,
         preference=payload.preference,
         language=payload.language,
+        recent=payload.recent,
+        precise=payload.precise,
     )
 
 
@@ -99,6 +105,8 @@ def authority_agent_chat(payload: AuthorityChatRequest, request: Request, db: Se
         longitude=payload.longitude,
         action_type=payload.action_type,
         action_payload=payload.action_payload,
+        language=payload.language,
+        recent=payload.recent,
     )
 
 

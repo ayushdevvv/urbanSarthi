@@ -6,7 +6,7 @@ import pytest
 from app.services import agent_engine
 from app.services.agents import citizen_agent
 from app.services.agents.authority_agent import run_authority_agent
-from app.services.agents.citizen_words import asked_time, outdoor_question, plain_english, without_times
+from app.services.agents.citizen_words import asked_time, outdoor_question, plain_english, travel_choice, without_times
 
 LUCKNOW = {"latitude": 26.8467, "longitude": 80.9462}
 
@@ -113,3 +113,70 @@ def test_times_and_sentences():
     assert asked_time("how is the air", now) is None
     assert without_times("in Lucknow tomorrow morning") == "in Lucknow"
     assert outdoor_question("traffic near Hazratganj") is None and outdoor_question("how do I get to Kids Zone") is None
+
+
+# --- Questions about a plan to avoid, or the reason for a result ---
+
+def test_a_plan_to_avoid_is_not_a_plan_to_use():
+    response = run_authority_agent("Which plan should I avoid?")["response"]
+    assert response.startswith("Avoid **Off-peak**") and "Use **" not in response and "Adaptive peak" not in response
+    assert run_authority_agent("Which plan should I avoid in heavy north-south traffic?")["response"].startswith("Avoid **Freight priority**")
+    assert "No need to avoid it" in run_authority_agent("Should I avoid evening rush?")["response"]
+
+
+def test_why_gets_a_reason_and_not_only_numbers():
+    response = run_authority_agent("Why is off-peak worse?")["response"]
+    assert "33% longer" in response and "Why:" in response and "19 minutes of every hour" in response and "as much traffic" in response
+    assert "27 seconds instead of 45" in run_authority_agent("Why is adaptive peak the best?")["response"]
+
+
+def test_every_plan_that_changed_waiting_has_a_reason():
+    from app.services.agents.authority_agent import _reasons, comparison_summaries
+    assert [plan["name"] for plan in comparison_summaries() if abs(plan["change_percent"]["avg_wait_s"]) >= 1 and not _reasons(plan)] == []
+
+
+# --- "Bike or metro?" ---
+
+@pytest.mark.parametrize("question, recent", [
+    ("My father has asthma. Bike or metro?", []), ("Bike or metro?", ["My father has asthma. Is it safe to go out?", "How is the air in Lucknow?"]),
+    ("I have asthma, should I take the bike or the metro from Charbagh to Hazratganj?", []), ("मेरे पिता को दमा है। बाइक या मेट्रो?", []),
+])
+def test_asthma_counts_when_choosing_how_to_travel(air, monkeypatch, question, recent):
+    monkeypatch.setattr(citizen_agent, "analyze_routes", lambda *a, **k: {"tool": "analyze_routes", "available": True, "data_mode_label": "Routes", "routes": [{"name": "Fastest route", "distance_km": 3.1, "estimated_duration_min": 12}]})
+    response = citizen_agent.run_citizen_agent(question, recent=recent, **LUCKNOW)["response"]
+    if question.startswith("मेरे"):
+        assert "दमा" in response and "मेट्रो बेहतर" in response and "112" in response
+    else:
+        assert "someone with asthma, the metro is the better choice" in response and "112" in response
+        assert ("earlier" in response) == bool(recent) and ("3.1 km" in response) == ("from" in question)
+
+
+def test_choices_without_a_condition_and_questions_that_are_not_choices(air):
+    response = citizen_agent.run_citizen_agent("Bike or metro?", **LUCKNOW)["response"]
+    assert "Take the metro" in response and "asthma" not in response
+    assert "no metro" in citizen_agent.run_citizen_agent("bike or metro in Goa?", **LUCKNOW)["response"]
+    assert travel_choice("My father has asthma. Is it safe for him to walk tomorrow morning?") == []
+    assert travel_choice("From Charbagh to Hazratganj by car with kids") == [] and travel_choice("metro and bus near me") == []
+
+
+# --- Which pollutant, and which morning ---
+
+def test_the_forecast_names_its_date_and_pollutant(air):
+    response = citizen_agent.run_citizen_agent("How will the air be in Lucknow tomorrow morning?", **LUCKNOW)["response"]
+    tomorrow = datetime.now(citizen_agent.INDIA) + timedelta(days=1)
+    assert f"({tomorrow.day} {tomorrow:%b})" in response and "Mostly from PM2.5, about 7" in response
+
+
+def test_after_midnight_both_mornings_are_given(air, monkeypatch):
+    today = datetime.now(citizen_agent.INDIA)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return today.replace(hour=2, minute=0)
+    start = today.replace(tzinfo=None, hour=2, minute=0, second=0, microsecond=0) - timedelta(hours=24)
+    hourly = {"time": [(start + timedelta(hours=i)).isoformat(timespec="minutes") for i in range(96)], "pm2_5": [75] * 48 + [110] * 48, "pm10": [110] * 96, "nitrogen_dioxide": [20] * 96, "ozone": [30] * 96, "sulphur_dioxide": [5] * 96, "carbon_monoxide": [400] * 96}
+    monkeypatch.setattr(agent_engine.httpx, "get", lambda *a, **k: type("Reply", (), {"raise_for_status": lambda self: None, "json": lambda self: {"hourly": hourly}})())
+    monkeypatch.setattr(citizen_agent, "datetime", Clock)
+    response = citizen_agent.run_citizen_agent("Is the air safe tomorrow morning in Lucknow for asthma?", **LUCKNOW)["response"]
+    assert "If you meant this morning" in response and f"({today.day} {today:%b})" in response

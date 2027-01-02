@@ -9,10 +9,10 @@ export const shortPlace = (label) => { const parts = String(label || '').split('
 export async function findPlace(text, city = null) {
   const query = String(text || '').trim();
   if (query.length < 2) throw new Error('Type a place, area or address.');
-  let results = [];
-  try { results = (await api.get(`/routing/geocode?q=${encodeURIComponent(query)}&limit=6`, { timeoutMs: 13000, fallbackGraceMs: 0 }))?.results || []; } catch { /* ask the map service directly below */ }
-  if (!results.length) { try { results = await searchPublicPlaces(query, 5); } catch { throw new Error('Place search isn’t answering right now. Please try again in a minute.'); } }
-  if (!results.length) throw new Error(`We couldn’t find “${query}” on the map. Try a nearby landmark or add the city name.`);
+  let results = [], searched = false;
+  try { results = (await api.get(`/routing/geocode?q=${encodeURIComponent(query)}&limit=6`, { timeoutMs: 13000, fallbackGraceMs: 0 }))?.results || []; searched = true; } catch { /* ask the map service directly below */ }
+  if (!results.length) { try { results = await searchPublicPlaces(query, 5); } catch { if (!searched) throw new Error('Place search isn’t answering right now. Please try again in a minute.'); } }
+  if (!results.length) throw new Error(`We couldn’t find “${query}” on the map. Check the spelling, try a nearby landmark, or add the city name.`);
   const named = results.find((item) => String(item.label).toLowerCase() === query.toLowerCase());
   const best = named || (city && !query.includes(',') ? [...results].sort((a, b) => near(a, city) - near(b, city))[0] : results[0]);
   return { latitude: Number(best.latitude), longitude: Number(best.longitude), label: shortPlace(best.label) || query };

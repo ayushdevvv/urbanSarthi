@@ -10,6 +10,8 @@ import { locateMe } from '../../services/places.js';
 import { formatDistance } from '../../utils/format.js';
 
 const METRO_CITIES = { delhi: 'delhi', lucknow: 'lucknow' };
+// Cities whose metro is real but not in our line map. Showing another city's planner there only misleads.
+const OTHER_METROS = { kanpur: true, mumbai: true };
 
 function Journey({ journey }) {
   return <article className="us-journey">
@@ -50,8 +52,8 @@ export default function TransitPage() {
   const buses = near.routes.filter((route) => route.mode === 'bus').slice(0, 10);
 
   return <div className="us-page">
-    <PageIntro title="Metro and bus" description={METRO_CITIES[city.id] ? `Plan a ${city.name} Metro trip and find stops around you.` : `${city.name} has no metro in this app yet, so the planner shows Delhi. Bus stops below are for ${city.name}.`}/>
-    <section className="panel us-metro">
+    <PageIntro title="Metro and bus" description={METRO_CITIES[city.id] ? `Plan a ${city.name} Metro trip and find stops around you.` : `Find metro, rail and bus stops around you in ${city.name}.`}/>
+    {METRO_CITIES[city.id] ? <section className="panel us-metro">
       <form onSubmit={(event) => { event.preventDefault(); setAsked([from, to]); }}>
         <div className="us-place"><label htmlFor={`${listId}-from`}>From station</label><input id={`${listId}-from`} list={listId} value={from} onChange={(event) => setFrom(event.target.value)} required/></div>
         <button type="button" className="icon-btn" aria-label="Swap stations" onClick={() => { setFrom(to); setTo(from); setAsked([to, from]); }}><ArrowUpDown size={17}/></button>
@@ -61,7 +63,7 @@ export default function TransitPage() {
       </form>
       {result.options.length ? <div className="us-journeys">{result.options.map((journey) => <Journey key={journey.label} journey={journey}/>)}</div> : <p className="us-pad" role="alert">{result.reason} Pick a station from the list.</p>}
       <p className="us-pad us-muted">Times are estimates from the line map: about 2 minutes a stop, 5 for each change and 3 to board. Check the last train and fare with the metro operator.</p>
-    </section>
+    </section> : <section className="panel us-pad"><p><b>{OTHER_METROS[city.id] ? `The ${city.name} metro isn’t in our planner yet.` : `${city.name} has no metro.`}</b> {OTHER_METROS[city.id] ? 'Google Maps can plan it for you. ' : ''}Our planner covers Lucknow and Delhi: choose one of them as your city at the top to use it.</p>{OTHER_METROS[city.id] && <a className="utility" href={`https://www.google.com/maps/dir/?api=1&origin=${city.latitude},${city.longitude}&travelmode=transit`} target="_blank" rel="noreferrer"><Navigation size={15}/>Plan in Google Maps</a>}</section>}
     <section className="panel">
       <div className="panel-head"><h3>Stops near {point.label}</h3><button type="button" className="utility" onClick={useHere} disabled={locating}><LocateFixed size={15}/>{locating ? 'Finding you…' : 'Use my location'}</button></div>
       <div className="us-chips" role="group" aria-label="Kind of stop">{[['all', 'All'], ['metro', 'Metro and rail'], ['bus', 'Bus']].map(([id, label]) => <button key={id} type="button" aria-pressed={kind === id} className={kind === id ? 'on' : ''} onClick={() => setKind(id)}>{label}</button>)}</div>

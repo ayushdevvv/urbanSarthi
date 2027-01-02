@@ -12,7 +12,7 @@ FACTOR_VERSION = "india-bsvi-indicative-v1"
 FACTOR_SOURCE = {
     "title": "MPCB, Draft Report: Air Quality Assessment, Emission Inventory & Source Apportionment Study for Nashik City (Feb 2022), Table 7.6",
     "url": "https://www.mpcb.gov.in/sites/default/files/inline-files/Nashik%20%20SA%26EI%20Report_Feb2022.pdf",
-    "notes": "BS-VI factors in g/km, with the report citing TransportPolicy.net. The selected values are indicative certification/inventory factors, not a local fleet average and not Kanpur fleet-average on-road measurements.",
+    "notes": "BS-VI factors in g/km, with the report citing TransportPolicy.net. The selected values are indicative certification/inventory factors, not a local fleet average and not on-road measurements of an Indian city fleet.",
 }
 CO2_SOURCE = {
     "title": "AEEE, Green Vehicle Rating Methodology White Paper (2021), Table 1",
@@ -136,5 +136,5 @@ def public_factor_catalog() -> dict[str, Any]:
         "factor_source": FACTOR_SOURCE,
         "co2_method_source": CO2_SOURCE,
         "profiles": VEHICLE_PROFILES,
-        "method_note": "CO2 is derived from the displayed fuel-consumption assumptions. PM/NOx/CO use the cited indicative BS-VI g/km values. This profile is for prototype comparison only and is not a Kanpur fleet inventory.",
+        "method_note": "CO2 is derived from the displayed fuel-consumption assumptions. PM/NOx/CO use the cited indicative BS-VI g/km values. This profile is for prototype comparison only and is not a city fleet inventory.",
     }

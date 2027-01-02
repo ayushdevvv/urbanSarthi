@@ -176,7 +176,7 @@ export default function TrafficVisionPage() {
     const link = document.createElement('a'); link.href = href; link.download = `urbansaarthi-traffic-report-${Date.now()}.json`; link.click(); URL.revokeObjectURL(href);
   }
 
-  return <main className="ul-lab ul-readable-lab">
+  return <div className="ul-lab ul-readable-lab">
     <header className="ul-page-head">
       <div>
         
@@ -247,5 +247,5 @@ export default function TrafficVisionPage() {
       </div>
       {handoff && report && !busy ? <Link className="ul-agent-handoff-button" to="/authority/traffic-agent" state={{ evidence: compactReport(report), savedAt: reportSavedAt }}>Send {vehicleTotal} vehicles to Traffic Agent <ArrowUpRight size={17}/></Link> : <span>Count vehicles first.</span>}
     </section>
-  </main>;
+  </div>;
 }

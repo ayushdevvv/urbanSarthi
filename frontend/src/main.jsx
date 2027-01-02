@@ -15,6 +15,7 @@ import './styles/responsive-product.css';
 import './styles/ref-shape.css';
 import './styles/compact.css';
 import './styles/urbansaarthi.css';
+import './styles/readability.css';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

@@ -6,12 +6,20 @@ from PIL import Image
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from starlette.concurrency import run_in_threadpool
-from app.services.aqi_vision import analyze, status
+from app.services.aqi_vision import ALLOWED_DAY_PARTS, ALLOWED_SEASONS, analyze, status
 
 router = APIRouter(prefix="/aqi-vision", tags=["AQI AI"])
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 TOTAL_UPLOAD_BYTES = 14 * 1024 * 1024
 ALLOWED_TYPES = {"image/jpeg", "image/png", "image/webp"}
+
+
+def _check_choices(season: str, day_or_night: str) -> None:
+    """Say what is wrong with the form before the large model is loaded."""
+    if season not in ALLOWED_SEASONS:
+        raise HTTPException(status_code=422, detail=f"Season must be one of: {', '.join(sorted(ALLOWED_SEASONS))}.")
+    if day_or_night not in ALLOWED_DAY_PARTS:
+        raise HTTPException(status_code=422, detail="Choose Day or Night.")
 
 
 @router.get("/status")
@@ -30,6 +38,7 @@ async def analyze_aqi(
     season: Annotated[str, Form()],
     day_or_night: Annotated[str, Form()],
 ):
+    _check_choices(season, day_or_night)
     try:
         for image in (front_image, rear_image):
             if image.content_type not in ALLOWED_TYPES:
@@ -75,6 +84,7 @@ async def predict_aqi_from_form(
     longitude: Annotated[float | None, Form()] = None,
 ):
     """Form only inference. Neutral image tensors preserve the supplied model's multimodal interface."""
+    _check_choices(season, day_or_night)
     try:
         # The supplied checkpoint was trained with two images plus tabular values.
         # Use neutral placeholders rather than requesting camera images, and disclose this limitation.

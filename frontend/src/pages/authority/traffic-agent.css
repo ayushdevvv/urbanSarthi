@@ -287,11 +287,11 @@
 .ta-comparison-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid #dce5df;font-size:14px}.ta-comparison-row>b,.ta-comparison-row>div{flex:1;min-width:150px}.ta-comparison-row small{display:block;font-size:13px;margin-top:4px}.ta-comparison-row strong{font-size:14px}.ta-source-panel>.ta-primary-action{margin:12px 0;width:100%;justify-content:center}
 
 /* Vehicles per marked road */
-.ta-roads,.ta-sample{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
+.ta-roads{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
 .ta-roads{margin:12px 0;font-size:13px}
-.ta-roads span,.ta-sample span{display:inline-flex;align-items:center;gap:6px}
-.ta-roads em,.ta-sample em{font-style:normal}
-.ta-roads i,.ta-sample i{width:10px;height:10px;border-radius:50%}
+.ta-roads span{display:inline-flex;align-items:center;gap:6px}
+.ta-roads em{font-style:normal}
+.ta-roads i{width:10px;height:10px;border-radius:50%}
 
 /* Dark mode: the light rules above are written later than the older dark ones, so they need an answer here. */
 .dark .main:has(.traffic-agent-page),.dark .main:has(.traffic-agent-page) .content,.dark .traffic-agent-page{background:transparent!important}
@@ -303,3 +303,14 @@
 .dark .traffic-agent-page .ta-inline-note{color:#e3cd94}
 .dark .traffic-agent-page .ta-inline-link{color:#a9d8bd}
 .dark .traffic-agent-page .ta-comparison-row small,.dark .traffic-agent-page .ta-caveats{color:#bdc5d1}
+
+/* The cycle lengths that were tried */
+.ta-cycle-scroll{overflow-x:auto}
+.ta-cycles{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.ta-cycles :is(th,td){padding:12px 10px;text-align:right;border-bottom:1px solid var(--ta-line);white-space:nowrap}
+.ta-cycles :is(th,td):first-child{text-align:left;padding-left:12px}
+.ta-cycles th{font-weight:650;font-size:13px}
+.ta-cycles .is-best{background:#e7f3ec;font-weight:700}
+.ta-cycles em{font-style:normal;font-size:12px;font-weight:650;margin-left:8px;padding:3px 8px;border-radius:99px;background:#24613e;color:#fff}
+.dark .traffic-agent-page .ta-cycles .is-best{background:#23382b}
+@media(max-width:560px){.ta-cycles{font-size:13px}.ta-cycles :is(th,td){padding:11px 6px;white-space:normal}.ta-cycles em{display:block;width:max-content;margin:4px 0 0}}

@@ -1,83 +1,39 @@
-from app.services.sumo_runner import NETWORK, _network_geometry, _read_fcd_frames
+"""Finding the SUMO program, and saying so honestly when it isn't installed."""
+import sys
+
+import pytest
+
+from app.services import sumo_runner
 
 
-def test_bundled_sumo_network_geometry_contains_roads_and_signalized_junctions():
-    geometry = _network_geometry(NETWORK)
-    assert geometry["source_network"] == "grid.net.xml"
-    assert len(geometry["roads"]) == 80
-    assert len(geometry["junctions"]) > 0
-    assert all(len(road["points"]) >= 2 for road in geometry["roads"])
-    assert all(0 <= point["x"] <= 1000 and 0 <= point["y"] <= 1000
-               for road in geometry["roads"] for point in road["points"])
+def test_configured_program_is_used_first(tmp_path, monkeypatch):
+    program = tmp_path / "sumo"
+    program.write_text("placeholder", encoding="utf-8")
+    monkeypatch.setenv("SUMO_BINARY", str(program))
+    assert sumo_runner.sumo_binary() == str(program)
 
 
-def test_fcd_parser_returns_real_position_heading_speed_and_bounded_render_count(tmp_path):
-    fcd_path = tmp_path / "sample.fcd.xml"
-    vehicles = "".join(
-        f'<vehicle id="veh-{i}" type="car" x="{i}" y="500" angle="90" speed="10" lane="edge_0"/>'
-        for i in range(300)
-    )
-    fcd_path.write_text(
-        '<fcd-export>'
-        '<timestep time="0"><vehicle id="veh-start" type="bus" x="200" y="800" angle="180" speed="5"/></timestep>'
-        f'<timestep time="30">{vehicles}</timestep>'
-        '<timestep time="45"><vehicle id="not-sampled" x="10" y="10" speed="0"/></timestep>'
-        '</fcd-export>',
-        encoding="utf-8",
-    )
-    frames = _read_fcd_frames(fcd_path, _network_geometry(NETWORK), max_vehicles_per_frame=240)
-    assert set(frames) == {0, 30}
-    first = frames[0]["vehicles"][0]
-    assert first["id"] == "veh-start"
-    assert first["type"] == "bus"
-    assert first["speed_kmph"] == 18.0
-    assert first["angle"] == 180.0
-    assert 0 <= first["map_x"] <= 1000 and 0 <= first["map_y"] <= 1000
-    assert frames[30]["vehicle_count_actual"] == 300
-    assert frames[30]["vehicle_count_rendered"] == 240
+def test_program_installed_beside_python_is_found(tmp_path, monkeypatch):
+    """A system service has no PATH to the virtual environment."""
+    (tmp_path / "sumo").write_text("placeholder", encoding="utf-8")
+    monkeypatch.setenv("SUMO_BINARY", str(tmp_path / "missing"))
+    monkeypatch.setattr(sumo_runner.shutil, "which", lambda name: None)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "python"))
+    assert sumo_runner.sumo_binary() == str(tmp_path / "sumo")
 
 
-def test_native_vehicle_playback_does_not_fall_back_when_sumo_omits_fcd(tmp_path, monkeypatch):
-    from types import SimpleNamespace
-    import pytest
-    from app.services import sumo_runner
-
-    def fake_run(command, **kwargs):
-        summary_path = command[command.index('--summary-output') + 1]
-        Path(summary_path).write_text(
-            '<summary><step time="3600" halting="0" running="0" loaded="0" inserted="0" ended="0" meanSpeed="0" waiting="0"/></summary>',
-            encoding='utf-8',
-        )
-        return SimpleNamespace(returncode=0, stdout='', stderr='')
-
-    from pathlib import Path
-    monkeypatch.setattr(sumo_runner.subprocess, 'run', fake_run)
-    route_path = tmp_path / 'routes.rou.xml'
-    route_path.write_text('<routes/>', encoding='utf-8')
-
-    with pytest.raises(RuntimeError, match='did not produce Floating Car Data snapshots'):
-        sumo_runner._run_one(
-            'sumo', NETWORK, route_path, tmp_path, 'candidate', capture_fcd=True
-        )
+def test_no_result_is_invented_without_sumo(monkeypatch):
+    monkeypatch.setattr(sumo_runner, "sumo_binary", lambda: None)
+    assert sumo_runner.run_native_sumo_simulation("baseline") is None
 
 
-def test_sumo_binary_discovers_official_python_wheel_when_legacy_paths_are_stale(tmp_path, monkeypatch):
-    import os
-    import sys
-    from types import SimpleNamespace
-    from app.services import sumo_runner
-
-    home = tmp_path / "eclipse-sumo"
-    binary = home / "bin" / "sumo"
-    binary.parent.mkdir(parents=True)
-    binary.write_text("#!/bin/sh\necho SUMO test binary\n", encoding="utf-8")
-    binary.chmod(0o755)
-
-    monkeypatch.setitem(sys.modules, "sumo", SimpleNamespace(SUMO_HOME=str(home)))
-    monkeypatch.setenv("SUMO_BINARY", "/usr/bin/sumo")
-    monkeypatch.setenv("SUMO_HOME", "/usr/share/sumo")
-    monkeypatch.setattr(sumo_runner.shutil, "which", lambda _name: None)
-
-    assert sumo_runner.sumo_binary() == str(binary)
-    assert os.environ["SUMO_HOME"] == str(home)
-    assert str(home / "bin") in os.environ["PATH"].split(os.pathsep)
+@pytest.mark.skipif(sumo_runner.sumo_binary() is None, reason="SUMO is not installed")
+def test_a_real_run_measures_waiting_and_co2(tmp_path):
+    import xml.etree.ElementTree as ET
+    straight = sumo_runner._straight_routes(ET.parse(sumo_runner.NETWORK).getroot())
+    route_file = tmp_path / "routes.rou.xml"
+    sumo_runner._write_routes(route_file, straight["north_south"] + straight["east_west"], 0.5)
+    summary = sumo_runner._run_one(sumo_runner.sumo_binary(), sumo_runner.NETWORK, route_file, tmp_path, "check", 1)["summary"]
+    assert summary["vehicles_completed"] > 0
+    assert summary["avg_trip_waiting_seconds"] >= 0
+    assert summary["trip_emissions"]["totals"]["co2_g"] > 0

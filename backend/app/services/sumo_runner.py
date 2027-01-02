@@ -14,15 +14,24 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
-from app.services.emissions import emissions_for_vehicle_km, normalize_vehicle_counts
+from app.services.emissions import normalize_vehicle_counts
 from app.services.traffic_calibration import counts_by_road
 
 BASE = Path(__file__).resolve().parents[1] / "ml" / "traffic_simulation"
 NETWORK = BASE / "data" / "grid.net.xml"
 DURATION_SECONDS = 3600
 STEP_SECONDS = 300
+DRAIN_SECONDS = 5400        # extra time so every vehicle finishes and all its waiting and emissions are counted
+RUNS = 3                    # every plan meets the same three sets of randomly arriving vehicles
+# The same engine classes as Signal Plans (06_compare_signal_plans.py), so both pages measure CO₂ the same way.
+EMISSION_CLASS = {
+    "car": "HBEFA4/PC_petrol_Euro-6ab", "motorbike": "HBEFA4/MC_4S_le250cc_Euro-4", "bus": "HBEFA4/UBus_Std_gt15-18t_Euro-VI_A-C",
+    "truck": "HBEFA4/RT_le7.5t_Euro-VI_A-C", "bicycle": "Zero/default",
+}
+POLLUTANTS = {"co2_g": "CO2_abs", "nox_g": "NOx_abs", "pm_g": "PMx_abs", "co_g": "CO_abs"}
 
 
 def sumo_binary() -> str | None:
@@ -185,7 +194,7 @@ def _vehicle_mix_from_report(report: dict[str, Any] | None) -> dict[str, float]:
 
 
 def _write_routes(route_path: Path, routes: list[list[str]], demand_multiplier: float, report: dict[str, Any] | None = None, shares: list[float] | None = None) -> dict[str, float]:
-    """Create deterministic multi-class demand from measured YOLO class proportions."""
+    """Vehicles arriving at random, in the proportions the camera counted. Evenly spaced arrivals would favour some cycle lengths by luck."""
     root = ET.Element("routes")
     type_specs = {
         "car": {"vClass": "passenger", "length": "5.0", "minGap": "2.5", "maxSpeed": "13.9", "accel": "2.6", "decel": "4.5"},
@@ -199,7 +208,7 @@ def _write_routes(route_path: Path, routes: list[list[str]], demand_multiplier: 
     if not active_mix:
         active_mix = {"car": 1.0}
     for vehicle_type in active_mix:
-        ET.SubElement(root, "vType", {"id": vehicle_type, "sigma": "0.0", "speedFactor": "1.0", **type_specs[vehicle_type]})
+        ET.SubElement(root, "vType", {"id": vehicle_type, "sigma": "0.0", "speedFactor": "1.0", "emissionClass": EMISSION_CLASS[vehicle_type], **type_specs[vehicle_type]})
     total_vehicles_per_hour = max(180, int(900 * max(0.5, min(2.5, demand_multiplier))))
     even_rate = total_vehicles_per_hour / max(len(routes), 1)
     for index, edges in enumerate(routes):
@@ -213,7 +222,7 @@ def _write_routes(route_path: Path, routes: list[list[str]], demand_multiplier: 
                 continue
             ET.SubElement(root, "flow", {
                 "id": f"grid_flow_{index}_{vehicle_type}", "type": vehicle_type, "route": route_id,
-                "begin": "0", "end": str(DURATION_SECONDS), "vehsPerHour": f"{rate:.4f}",
+                "begin": "0", "end": str(DURATION_SECONDS), "period": f"exp({rate / 3600:.8f})",
                 "departLane": "best", "departSpeed": "max",
             })
     ET.ElementTree(root).write(route_path, encoding="utf-8", xml_declaration=True)
@@ -229,7 +238,7 @@ def _write_edge_data(additional_path: Path, data_path: Path) -> None:
     ET.ElementTree(root).write(additional_path, encoding="utf-8", xml_declaration=True)
 
 
-def _run_one(binary: str, network_source: Path, route_path: Path, work_dir: Path, tag: str) -> dict[str, Any]:
+def _run_one(binary: str, network_source: Path, route_path: Path, work_dir: Path, tag: str, seed: int) -> dict[str, Any]:
     network_path = work_dir / f"{tag}.net.xml"
     if network_source != network_path:
         shutil.copy2(network_source, network_path)
@@ -240,10 +249,10 @@ def _run_one(binary: str, network_source: Path, route_path: Path, work_dir: Path
     _write_edge_data(additional_path, edge_data_path)
     command = [
         binary, "-n", str(network_path), "-r", str(route_path), "-a", str(additional_path),
-        "--begin", "0", "--end", str(DURATION_SECONDS), "--step-length", "1",
+        "--begin", "0", "--end", str(DURATION_SECONDS + DRAIN_SECONDS), "--step-length", "1", "--device.emissions.probability", "1",
         "--summary-output", str(summary_path), "--summary-output.period", str(STEP_SECONDS),
         "--tripinfo-output", str(tripinfo_path), "--tripinfo-output.write-unfinished", "true",
-        "--seed", "42", "--time-to-teleport", "-1",
+        "--seed", str(seed), "--time-to-teleport", "-1",
         "--no-step-log", "true", "--duration-log.disable", "true", "--ignore-route-errors", "false",
     ]
     started = time.monotonic()
@@ -303,28 +312,17 @@ def _run_one(binary: str, network_source: Path, route_path: Path, work_dir: Path
             "vehicles_inserted": snap["inserted"], "vehicles_completed": snap["ended"],
         })
 
-    trips = []
-    if tripinfo_path.exists():
-        try:
-            for trip in ET.parse(tripinfo_path).getroot().findall("tripinfo"):
-                try:
-                    trips.append({
-                        "type": str(trip.get("type") or "car"),
-                        "duration": float(trip.get("duration", "0")),
-                        "waiting": float(trip.get("waitingTime", "0")),
-                        "time_loss": float(trip.get("timeLoss", "0")),
-                        "route_length_km": max(0.0, float(trip.get("routeLength", "0"))) / 1000.0,
-                    })
-                except ValueError:
-                    continue
-        except ET.ParseError:
-            trips = []
-    km_by_class: dict[str, float] = {"car": 0.0, "motorbike": 0.0, "bus": 0.0, "truck": 0.0, "bicycle": 0.0}
-    trip_type_aliases = {"car": "car", "motorbike": "motorbike", "bus": "bus", "truck": "truck", "bicycle": "bicycle"}
-    for trip in trips:
-        class_name = trip_type_aliases.get(trip["type"], "car")
-        km_by_class[class_name] += trip["route_length_km"]
-    trip_emissions = emissions_for_vehicle_km(km_by_class) if trips else None
+    trips, emissions = [], dict.fromkeys(POLLUTANTS, 0.0)
+    for trip in ET.parse(tripinfo_path).getroot().findall("tripinfo"):
+        # Time spent queueing to get onto the first road is waiting too.
+        held = float(trip.get("departDelay", "0"))
+        trips.append({
+            "duration": float(trip.get("duration", "0")) + held, "waiting": float(trip.get("waitingTime", "0")) + held,
+            "time_loss": float(trip.get("timeLoss", "0")) + held, "route_length_km": max(0.0, float(trip.get("routeLength", "0"))) / 1000.0,
+        })
+        exhaust = trip.find("emissions")
+        for key, name in POLLUTANTS.items():
+            emissions[key] += float(exhaust.get(name, "0")) / 1000 if exhaust is not None else 0.0      # SUMO reports milligrams
     return {
         "timeline": timeline,
         "summary": {
@@ -338,8 +336,8 @@ def _run_one(binary: str, network_source: Path, route_path: Path, work_dir: Path
             "avg_trip_waiting_seconds": round(sum(t["waiting"] for t in trips) / len(trips), 2) if trips else None,
             "avg_trip_time_loss_seconds": round(sum(t["time_loss"] for t in trips) / len(trips), 2) if trips else None,
             "mean_trip_distance_km": round(sum(t["route_length_km"] for t in trips) / len(trips), 3) if trips else None,
-            "total_vehicle_km": round(sum(km_by_class.values()), 3) if trips else None,
-            "trip_emissions": trip_emissions,
+            "total_vehicle_km": round(sum(t["route_length_km"] for t in trips), 3) if trips else None,
+            "trip_emissions": {"totals": {key: round(value, 3) for key, value in emissions.items()}} if trips else None,
             "trip_records_including_unfinished": len(trips),
             "runtime_seconds": round(time.monotonic() - started, 2),
         },
@@ -352,12 +350,38 @@ def _percent_delta(base: float | None, proposed: float | None) -> float | None:
     return round((proposed - base) / abs(base) * 100.0, 2)
 
 
-def run_native_sumo_simulation(scenario: str, report: dict[str, Any] | None = None, proposed_phases: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
-    """Run baseline and proposed 3,600-second SUMO scenarios on identical demand."""
+def _average(runs: list[dict[str, Any]]) -> dict[str, Any]:
+    """One result from several runs: the middle run's hour for the charts, the mean of all runs for every total."""
+    middle = sorted(runs, key=lambda run: run["summary"]["avg_trip_waiting_seconds"] or 0)[len(runs) // 2]
+    summary = dict(middle["summary"])
+    for key in ("queue_end", "vehicles_completed", "vehicles_inserted", "mean_speed_kmph_final", "avg_trip_duration_seconds", "avg_trip_waiting_seconds", "avg_trip_time_loss_seconds", "mean_trip_distance_km", "total_vehicle_km"):
+        values = [run["summary"][key] for run in runs if run["summary"].get(key) is not None]
+        summary[key] = round(sum(values) / len(values), 2) if values else None
+    totals = [run["summary"]["trip_emissions"]["totals"] for run in runs if run["summary"].get("trip_emissions")]
+    summary["trip_emissions"] = {"totals": {key: round(sum(item[key] for item in totals) / len(totals), 2) for key in POLLUTANTS}} if totals else None
+    return {"timeline": middle["timeline"], "summary": summary}
+
+
+def _compare(base: dict[str, Any], proposed: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Today's timing against a plan, for each thing the page shows."""
+    row = lambda key: {"baseline": base.get(key), "proposed": proposed.get(key), "change_percent": _percent_delta(base.get(key), proposed.get(key))}
+    return {
+        "average_wait_seconds": row("avg_trip_waiting_seconds"), "average_trip_duration_seconds": row("avg_trip_duration_seconds"), "queue_at_60m": row("queue_end"),
+        "vehicles_completed": row("vehicles_completed"), "mean_speed_kmph_final": row("mean_speed_kmph_final"),
+    }
+
+
+def _cycle_of(phases: list[dict[str, Any]]) -> int:
+    return sum(int(p.get("green_seconds", 0)) + int(p.get("yellow_seconds", 3)) + int(p.get("all_red_seconds", 1)) for p in phases)
+
+
+def run_native_sumo_simulation(scenario: str, report: dict[str, Any] | None = None, proposed_phases: list[dict[str, Any]] | None = None, candidates: list[list[dict[str, Any]]] | None = None) -> dict[str, Any] | None:
+    """Run today's fixed timing and one or more plans on the same vehicles, and report the plan with the shortest wait."""
     binary = sumo_binary()
     if not binary or not NETWORK.exists():
         return None
     scenario = scenario if scenario in {"baseline", "demand_surge", "signal_priority"} else "baseline"
+    plans = candidates or [proposed_phases or []]
     mean_count = float((report or {}).get("mean_vehicles_per_sampled_frame") or 5)
     demand_multiplier = max(0.5, min(2.0, mean_count / 5.0))
     if scenario == "demand_surge":
@@ -375,58 +399,57 @@ def run_native_sumo_simulation(scenario: str, report: dict[str, Any] | None = No
         root = Path(temp)
         route_path = root / "traffic.rou.xml"
         vehicle_mix = _write_routes(route_path, routes, demand_multiplier, report=report, shares=route_shares)
-        baseline = _run_one(binary, NETWORK, route_path, root, "baseline")
-        intervention_net = root / "intervention.net.xml"
-        _patch_signal_cycles(NETWORK, intervention_net, proposed_phases)
-        intervention = _run_one(binary, intervention_net, route_path, root, "intervention")
-        base_summary = baseline["summary"]
-        proposed_summary = intervention["summary"]
-        base_queue = base_summary["queue_end"]
-        proposed_queue = proposed_summary["queue_end"]
-        emissions_base = base_summary.get("trip_emissions")
-        emissions_proposed = proposed_summary.get("trip_emissions")
-        pollutant_changes = {}
-        if emissions_base and emissions_proposed:
-            for key in ("co2_g", "nox_g", "pm_g", "co_g"):
-                pollutant_changes[key] = _percent_delta(emissions_base["totals"].get(key), emissions_proposed["totals"].get(key))
-        traffic_comparison = {
-            "average_wait_seconds": {"baseline": base_summary.get("avg_trip_waiting_seconds"), "proposed": proposed_summary.get("avg_trip_waiting_seconds"), "change_percent": _percent_delta(base_summary.get("avg_trip_waiting_seconds"), proposed_summary.get("avg_trip_waiting_seconds"))},
-            "average_trip_duration_seconds": {"baseline": base_summary.get("avg_trip_duration_seconds"), "proposed": proposed_summary.get("avg_trip_duration_seconds"), "change_percent": _percent_delta(base_summary.get("avg_trip_duration_seconds"), proposed_summary.get("avg_trip_duration_seconds"))},
-            "queue_at_60m": {"baseline": base_queue, "proposed": proposed_queue, "change_percent": _percent_delta(base_queue, proposed_queue)},
-            "vehicles_completed": {"baseline": base_summary.get("vehicles_completed"), "proposed": proposed_summary.get("vehicles_completed"), "change_percent": _percent_delta(base_summary.get("vehicles_completed"), proposed_summary.get("vehicles_completed"))},
-            "mean_speed_kmph_final": {"baseline": base_summary.get("mean_speed_kmph_final"), "proposed": proposed_summary.get("mean_speed_kmph_final")},
-        }
-        emissions_comparison = {
+        networks = [NETWORK]
+        for index, phases in enumerate(plans):
+            networks.append(root / f"plan-{index}.net.xml")
+            _patch_signal_cycles(NETWORK, networks[-1], phases)
+        jobs = [(arm, seed) for arm in range(len(networks)) for seed in range(1, RUNS + 1)]
+        with ThreadPoolExecutor(max_workers=max(1, min(4, os.cpu_count() or 1))) as pool:
+            finished = list(pool.map(lambda job: _run_one(binary, networks[job[0]], route_path, root, f"run-{job[0]}-{job[1]}", job[1]), jobs))
+    results = [_average(finished[arm * RUNS:(arm + 1) * RUNS]) for arm in range(len(networks))]
+    baseline, tested = results[0], results[1:]
+    chosen = min(range(len(tested)), key=lambda index: tested[index]["summary"]["avg_trip_waiting_seconds"])
+    intervention = tested[chosen]
+    base_summary, proposed_summary = baseline["summary"], intervention["summary"]
+    grams = lambda summary, key: ((summary.get("trip_emissions") or {}).get("totals") or {}).get(key)
+    emissions_base, emissions_proposed = base_summary.get("trip_emissions"), proposed_summary.get("trip_emissions")
+    summary = {
+        **proposed_summary,
+        "baseline_queue_end": base_summary["queue_end"],
+        "proposed_queue_end": proposed_summary["queue_end"],
+        "queue_change_vs_baseline_percent": _percent_delta(base_summary["queue_end"], proposed_summary["queue_end"]),
+        "baseline_mean_speed_kmph_final": base_summary.get("mean_speed_kmph_final"),
+        "proposed_mean_speed_kmph_final": proposed_summary.get("mean_speed_kmph_final"),
+        "demand_multiplier": round(demand_multiplier, 2),
+    }
+    return {
+        "mode": "native_sumo_simulation", "engine": "SUMO CLI / 3,600-second baseline + intervention",
+        "scenario": scenario, "duration_minutes": 60, "step_minutes": 5,
+        "generated_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
+        "summary": summary, "timeline": intervention["timeline"], "baseline_timeline": baseline["timeline"],
+        "traffic_comparison": _compare(base_summary, proposed_summary),
+        "emissions_comparison": {
             "available": bool(emissions_base and emissions_proposed),
-            "method": "SUMO tripinfo routeLength × versioned vehicle-class emission factors",
-            "baseline": emissions_base,
-            "proposed": emissions_proposed,
-            "change_percent": pollutant_changes,
-            "interpretation": "Negative percentages indicate lower estimated emissions in the proposed run." if pollutant_changes else "SUMO trip-distance records were not available; emissions comparison is unavailable.",
-        }
-        summary = {
-            **proposed_summary,
-            "baseline_queue_end": base_queue,
-            "proposed_queue_end": proposed_queue,
-            "queue_change_vs_baseline_percent": _percent_delta(base_queue, proposed_queue),
-            "baseline_mean_speed_kmph_final": base_summary.get("mean_speed_kmph_final"),
-            "proposed_mean_speed_kmph_final": proposed_summary.get("mean_speed_kmph_final"),
-            "demand_multiplier": round(demand_multiplier, 2),
-        }
-        return {
-            "mode": "native_sumo_simulation", "engine": "SUMO CLI / 3,600-second baseline + intervention",
-            "scenario": scenario, "duration_minutes": 60, "step_minutes": 5,
-            "generated_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
-            "summary": summary, "timeline": intervention["timeline"], "baseline_timeline": baseline["timeline"],
-            "traffic_comparison": traffic_comparison, "emissions_comparison": emissions_comparison,
-            "training_data": {"road_edges": 80, "network_file": "grid.net.xml", "demand_source": "same deterministic multi-class synthetic flows for both runs; proportions derived from YOLO class counts", "routes": len(routes), "vehicle_mix": vehicle_mix, "road_shares": road_shares},
-            "models": {"engine": "native SUMO execution", "simulated_seconds": DURATION_SECONDS, "seed": 42},
-            "notes": [
-                "This is a real 3,600-second SUMO execution on the bundled synthetic grid network with generated vehicle routes.",
-                "Baseline and candidate runs use identical generated demand and a fixed seed. The bundled network is synthetic and is not a mapped Kanpur junction.",
-                "Video detections inform vehicle-class proportions and demand scaling; footage is not geospatially map-matched to the network.",
-                "Emissions use trip routeLength and indicative vehicle-class factors. SUMO does not model speed/load-specific engine emissions in this prototype; fuel-use assumptions are not local fleet measurements.",
-                "Ambient AQI is not inferred from tailpipe emissions. The report's AQI observations, if any, remain separate.",
-                "This is a simulated experiment, not a field deployment or authorization to control physical signals.",
-            ],
-        }
+            "method": "Measured in the simulator from each vehicle's engine, including the time it stands at a red light. Signal Plans uses the same method.",
+            "baseline": emissions_base, "proposed": emissions_proposed,
+            "change_percent": {key: _percent_delta(grams(base_summary, key), grams(proposed_summary, key)) for key in POLLUTANTS},
+        },
+        "chosen_plan": chosen,
+        "cycle_comparison": [{
+            "cycle_seconds": _cycle_of(phases), "green_seconds": [int(p.get("green_seconds", 0)) for p in phases],
+            "average_wait_seconds": plan["summary"]["avg_trip_waiting_seconds"],
+            "wait_change_percent": _percent_delta(base_summary["avg_trip_waiting_seconds"], plan["summary"]["avg_trip_waiting_seconds"]),
+            "co2_change_percent": _percent_delta(grams(base_summary, "co2_g"), grams(plan["summary"], "co2_g")), "chosen": index == chosen,
+        } for index, (phases, plan) in enumerate(zip(plans, tested))],
+        "runs_per_plan": RUNS,
+        "training_data": {"road_edges": 80, "network_file": "grid.net.xml", "demand_source": "the same randomly arriving vehicles for every plan; proportions from the vehicle count", "routes": len(routes), "vehicle_mix": vehicle_mix, "road_shares": road_shares},
+        "models": {"engine": "native SUMO execution", "simulated_seconds": DURATION_SECONDS, "seeds": list(range(1, RUNS + 1))},
+        "notes": [
+            "This is a real 3,600-second SUMO execution on the bundled synthetic grid network with generated vehicle routes.",
+            f"Today's timing and every plan meet the same vehicles. Each result is the average of {RUNS} runs. The bundled network is synthetic and is not a mapped real junction.",
+            "Video detections inform vehicle-class proportions and demand scaling; footage is not geospatially map-matched to the network.",
+            "Emissions come from SUMO's engine model (HBEFA 4, European vehicle classes), so they include idling but are not Indian fleet measurements.",
+            "Ambient AQI is not inferred from tailpipe emissions. The report's AQI observations, if any, remain separate.",
+            "This is a simulated experiment, not a field deployment or authorization to control physical signals.",
+        ],
+    }

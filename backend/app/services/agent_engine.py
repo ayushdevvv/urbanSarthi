@@ -78,7 +78,7 @@ def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 def find_place(text: str, near: tuple[float, float]) -> tuple[float, float, str] | None:
     """Turn a place name into coordinates: short list first, then the map search, nearest match wins."""
     name = re.sub(r"\s+", " ", re.sub(r"[?!.]+$", "", text.strip().lower())).strip(" ,.")
-    name = re.sub(r"\b(right now|now|today|please|by (car|bike|metro|bus|road|foot|walk)|avoiding.*|with .*|on foot|via .*)$", "", name).strip(" ,.")
+    name = re.sub(r"\b(right now|now|today|please|by (a |an |my )?(car|bike|cab|taxi|auto|scooter|motorbike|metro|bus|road|foot|walk)|avoiding.*|with .*|on foot|via .*)$", "", name).strip(" ,.")
     if not name:
         return None
     name = LONG_NAMES.get(name, name).lower()
@@ -117,7 +117,7 @@ def _extract_origin_destination(query: str, lat: float, lon: float, dest_lat: fl
         dest_text = match.group(1) if match else None
         if not dest_text:
             match = re.fullmatch(r"([\w .,'-]{2,60}?)\s+to\s+([\w .,'-]{2,60}?)[?.!]*", text, re.IGNORECASE)
-            if match and not re.search(r"[.]\s|\b(is|are|am|was|has|have|can|could|should|will|would|do|does|i|you|he|she|they|it|what|when|why|how|want|need|safe)\b", match.group(1), re.IGNORECASE):
+            if match and not re.search(r"[.]\s|\b(is|are|am|was|has|have|can|could|should|will|would|do|does|i|you|he|she|they|it|what|when|why|how|want|need|safe|best|time|take|compare|which)\b", match.group(1), re.IGNORECASE):
                 origin_text, dest_text = match.group(1), match.group(2)
     unknown, origin_name, dest_name = [], None, None
     if origin_text and origin_text.strip().lower() not in {"here", "my location", "me", "current location"}:
@@ -215,17 +215,22 @@ def get_air_outlook(latitude: float, longitude: float, when: dict[str, Any] | No
     daily, hour_band = CATEGORIES.index(aqi["category"]), category_index(sub_index("PM2.5", sum(dust.values()) / len(dust)))
     return {
         **base, "available": True, "data_mode": "live", "data_mode_label": "Air quality · Copernicus CAMS model", "aqi": aqi["aqi"], "category": aqi["category"],
+        "main_pollutant": aqi["main_pollutant"], "pm25_ug_m3": round(sum(dust.values()) / len(dust)), "date": times[hours[0]].date().isoformat(),
         "advice_band": max(daily, hour_band), "worse_than_day": hour_band > daily, "cleanest_hour": times[min(dust, key=dust.get)].hour if len(dust) > 1 else None,
     }
 
 
-def analyze_routes(origin_lat: float, origin_lon: float, dest_lat: float, dest_lon: float, traffic_data: dict | None = None, aqi_data: dict | None = None, mode: str = "driving") -> dict[str, Any]:
+def analyze_routes(origin_lat: float, origin_lon: float, dest_lat: float, dest_lon: float, traffic_data: dict | None = None, aqi_data: dict | None = None, mode: str = "driving", vehicle: str = "car") -> dict[str, Any]:
     """Real road routes from the routing service, in the order it ranked them by time."""
     from app.services.routing import _network_routes
+    from app.services.trip_costs import trip_co2, trip_duration
     found = _network_routes(mode, (origin_lat, origin_lon), (dest_lat, dest_lon), "fastest") or []
     base = {"tool": "analyze_routes", "origin": {"latitude": origin_lat, "longitude": origin_lon}, "destination": {"latitude": dest_lat, "longitude": dest_lon}, "generated_at": _utc_now()}
     if not found:
         return {**base, "available": False, "data_mode": "unavailable", "data_mode_label": "Routing did not answer", "routes": [], "straight_line_km": round(_haversine_km(origin_lat, origin_lon, dest_lat, dest_lon), 1), "note": "The routing service did not answer, so no route is shown."}
+    if mode == "driving":
+        found = [{**route, "duration_seconds": trip_duration(vehicle, route["distance_meters"], route["duration_seconds"])} for route in found]
+        found = [{**route, "estimated_co2_grams": trip_co2(vehicle, route["distance_meters"], route["duration_seconds"])} for route in found]
     routes = [{
         "id": f"route_{i + 1}", "name": "Fastest route" if i == 0 else f"Alternative {i}", "recommended": i == 0, "mode": mode,
         "distance_km": round(route["distance_meters"] / 1000, 1), "estimated_duration_min": max(1, round(route["duration_seconds"] / 60)),

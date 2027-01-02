@@ -11,6 +11,9 @@ from app.services.emissions import estimate_from_counts
 from app.services.traffic_calibration import emissions_aware_plan
 
 
+CYCLES = (60, 75, 90, 105, 120)
+
+
 def build_draft_phases(report: dict[str, Any], cycle_seconds: int = 90) -> dict[str, Any]:
     """Build a safe candidate timing plan, using calibrated ROI data when present."""
     cycle = max(40, min(180, int(cycle_seconds)))
@@ -38,12 +41,12 @@ def build_draft_phases(report: dict[str, Any], cycle_seconds: int = 90) -> dict[
     }
 
 
-def run_forecast(scenario: str = "baseline", report: dict[str, Any] | None = None, cycle_seconds: int = 90, phases: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def run_forecast(scenario: str = "baseline", report: dict[str, Any] | None = None, cycle_seconds: int = 90, phases: list[dict[str, Any]] | None = None, candidates: list[list[dict[str, Any]]] | None = None) -> dict[str, Any]:
     scenario = scenario if scenario in {"baseline", "demand_surge", "signal_priority"} else "baseline"
     native_error = None
     try:
         from app.services.sumo_runner import run_native_sumo_simulation
-        native = run_native_sumo_simulation(scenario, report=report, proposed_phases=phases or build_draft_phases(report or {}, cycle_seconds)["phases"])
+        native = run_native_sumo_simulation(scenario, report=report, proposed_phases=phases or build_draft_phases(report or {}, cycle_seconds)["phases"], candidates=candidates)
         if native is not None:
             return native
     except Exception as exc:
@@ -58,13 +61,53 @@ def run_forecast(scenario: str = "baseline", report: dict[str, Any] | None = Non
     return result
 
 
-def run_ops_agent(report: dict[str, Any], prompt: str = "Analyze this traffic clip, draft a safe signal plan, and run a 60-minute forecast.", scenario: str = "baseline", cycle_seconds: int = 90, use_llm: bool = True) -> dict[str, Any]:
-    """Run actual LangGraph tool-calling when Groq credentials are configured.
+def plan_and_test(report: dict[str, Any], scenario: str, cycle_seconds: int | None) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Draft a plan and simulate it. Without a chosen cycle, try all five lengths and keep the one with the shortest wait."""
+    if cycle_seconds:
+        draft = build_draft_phases(report, cycle_seconds)
+        return draft, run_forecast(scenario, report=report, cycle_seconds=cycle_seconds, phases=draft["phases"])
+    drafts = [build_draft_phases(report, cycle) for cycle in CYCLES]
+    usual = drafts[CYCLES.index(90)]
+    forecast = run_forecast(scenario, report=report, phases=usual["phases"], candidates=[draft["phases"] for draft in drafts])
+    # The fallback forecast cannot compare plans, so it keeps the usual 90 seconds.
+    return (drafts[forecast["chosen_plan"]] if forecast.get("cycle_comparison") else usual), forecast
+
+
+def describe_outcome(forecast: dict[str, Any]) -> str:
+    """What the simulation showed, including when today's timing was better."""
+    wait = (forecast.get("traffic_comparison") or {}).get("average_wait_seconds") or {}
+    if wait.get("baseline") is None or wait.get("proposed") is None:
+        summary = forecast.get("summary") or {}
+        return f"The 60-minute scenario reports queue change {summary.get('queue_change_vs_baseline_percent', summary.get('queue_change_percent', 'n/a'))}%."
+    rows = forecast.get("cycle_comparison") or []
+    chosen = next((row for row in rows if row["chosen"]), None)
+    text = ""
+    if chosen and len(rows) > 1:
+        text = f"Tried {len(rows)} cycle lengths on the same traffic, and {chosen['cycle_seconds']} seconds had the shortest wait. "
+    text += f"In the simulated hour the average wait went from {wait['baseline']:.0f} s with today's timing to {wait['proposed']:.0f} s with the draft."
+    if wait["proposed"] >= wait["baseline"]:
+        text += " That is no better, so keep today's timing."
+    greenest = min((row for row in rows if row["co2_change_percent"] is not None), key=lambda row: row["co2_change_percent"], default=None)
+    if chosen and greenest and greenest is not chosen and greenest["co2_change_percent"] <= chosen["co2_change_percent"] - 1 and greenest["co2_change_percent"] <= -1 and greenest["wait_change_percent"] < 0:
+        text += f" If less CO₂ matters more, {greenest['cycle_seconds']} seconds cut it by {abs(greenest['co2_change_percent']):.0f}%, with a wait of {greenest['average_wait_seconds']:.0f} s."
+    return text
+
+
+def run_ops_agent(report: dict[str, Any], prompt: str = "Analyze this traffic clip, draft a safe signal plan, and run a 60-minute forecast.", scenario: str = "baseline", cycle_seconds: int | None = None, use_llm: bool = True) -> dict[str, Any]:
+    """Run actual LangGraph tool-calling when Groq credentials are configured. No cycle_seconds means: try all five.
 
     All tools are read-only/analytical. Approval and real-world dispatch stay outside the agent.
     """
     scenario = scenario if scenario in {"baseline", "demand_surge", "signal_priority"} else "baseline"
     tool_results: dict[str, Any] = {}
+    tested: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
+
+    def result_for(wanted: str) -> tuple[dict[str, Any], dict[str, Any]]:
+        wanted = wanted if wanted in {"baseline", "demand_surge", "signal_priority"} else scenario
+        if wanted not in tested:
+            tested[wanted] = plan_and_test(report, wanted, cycle_seconds)
+        return tested[wanted]
+
     model = os.getenv("GROQ_MODEL", settings.groq_model).strip() or "openai/gpt-oss-120b"
     api_key = (os.getenv("GROQ_API_KEY", "") or settings.groq_api_key).strip()
 
@@ -98,15 +141,16 @@ def run_ops_agent(report: dict[str, Any], prompt: str = "Analyze this traffic cl
 
             @tool
             def draft_signal_timing() -> str:
-                """Generate a validated draft signal phase plan using the operator-selected cycle length. It never sends commands to hardware."""
-                result = build_draft_phases(report, cycle_seconds)
+                """Generate a validated draft signal phase plan with the best cycle length, or the one the operator selected. It never sends commands to hardware."""
+                result = result_for(scenario)[0]
                 tool_results["draft_signal_timing"] = result
                 return json.dumps(result)
 
             @tool
             def run_60_minute_traffic_forecast(selected_scenario: str = "") -> str:
                 """Run a 3,600-second native SUMO baseline/intervention when SUMO is installed, otherwise the bundled trained XGBoost 60-minute scenario. Allowed scenarios: baseline, demand_surge, signal_priority."""
-                result = run_forecast(selected_scenario or scenario, report=report, cycle_seconds=cycle_seconds, phases=tool_results.get("draft_signal_timing", {}).get("phases"))
+                # The draft and its forecast must belong together, so the operator's scenario always wins.
+                result = result_for(scenario)[1]
                 # Timeline is stored server-side for the API response; keep model context compact.
                 compact = {key: value for key, value in result.items() if key != "timeline"}
                 compact["timeline_steps"] = len(result.get("timeline", []))
@@ -132,9 +176,9 @@ def run_ops_agent(report: dict[str, Any], prompt: str = "Analyze this traffic cl
             if "calculate_video_emissions" not in tool_results:
                 tool_results["calculate_video_emissions"] = estimate_from_counts(report.get("counts") or {}, float(report.get("segment_distance_km") or 0.5))
             if "draft_signal_timing" not in tool_results:
-                tool_results["draft_signal_timing"] = build_draft_phases(report, cycle_seconds)
+                tool_results["draft_signal_timing"] = result_for(scenario)[0]
             if "run_60_minute_traffic_forecast" not in tool_results:
-                tool_results["run_60_minute_traffic_forecast"] = run_forecast(scenario, report=report, cycle_seconds=cycle_seconds, phases=tool_results["draft_signal_timing"].get("phases"))
+                tool_results["run_60_minute_traffic_forecast"] = result_for(scenario)[1]
             if "inspect_video_evidence" not in tool_results:
                 tool_results["inspect_video_evidence"] = {"counts": report.get("counts", {}), "total_vehicles": report.get("total_vehicles")}
             return {
@@ -157,20 +201,13 @@ def run_ops_agent(report: dict[str, Any], prompt: str = "Analyze this traffic cl
         "source_filename", "video", "counts", "total_vehicles", "peak_vehicles_in_frame",
         "mean_vehicles_per_sampled_frame", "congestion_estimate", "congestion_score_heuristic", "tracking_ids_available",
     )}
-    tool_results["draft_signal_timing"] = build_draft_phases(report, cycle_seconds)
-    tool_results["run_60_minute_traffic_forecast"] = run_forecast(scenario, report=report, cycle_seconds=cycle_seconds, phases=tool_results["draft_signal_timing"].get("phases"))
-    forecast = tool_results["run_60_minute_traffic_forecast"]
-    summary = forecast.get("summary", {})
-    wait = (forecast.get("traffic_comparison") or {}).get("average_wait_seconds") or {}
-    outcome = (f"In the simulated hour the average wait went from {wait['baseline']:.0f} s with today's timing to {wait['proposed']:.0f} s with the draft."
-               if wait.get("baseline") is not None and wait.get("proposed") is not None else
-               f"The 60-minute scenario reports queue change {summary.get('queue_change_vs_baseline_percent', summary.get('queue_change_percent', 'n/a'))}%.")
+    draft, forecast = result_for(scenario)
+    tool_results["draft_signal_timing"], tool_results["run_60_minute_traffic_forecast"] = draft, forecast
     response = (
         f"Read a count of {report.get('total_vehicles', 0)} vehicles. "
-        f"Estimated tailpipe emissions using {tool_results['calculate_video_emissions'].get('factor_version')} factors. "
-        f"Drafted a {tool_results['draft_signal_timing']['cycle_seconds']}-second cycle "
-        f"{'that gives the busier road more green time' if tool_results['draft_signal_timing'].get('optimized') else 'with equal green time, because the roads were not marked'}. "
-        f"{outcome} "
+        f"Drafted a {draft['cycle_seconds']}-second cycle "
+        f"{'that gives the busier road more green time' if draft.get('optimized') else 'with equal green time, because the roads were not marked'}. "
+        f"{describe_outcome(forecast)} "
         "The plan is not deployed; operator review is required."
     )
     return {

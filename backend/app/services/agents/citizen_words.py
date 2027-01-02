@@ -22,10 +22,11 @@ CITY_HINDI = {"Lucknow": "लखनऊ", "Delhi": "दिल्ली", "New Del
 
 _MEANINGS = (      # (what the person may write, what it means here)
     ("air", r"हवा|वायु|प्रदूषण|एक्यूआई|धुआं|धुंध|मास्क|\bhawa\b|\bpradu?o?o?shan\b"),
-    ("traffic", r"ट्रैफिक|ट्रेफिक|यातायात|जाम\b|भीड"),
+    ("traffic", r"ट्रैफिक|ट्रेफिक|यातायात|जाम\b|भीड|\bjam\b"), ("rain weather", r"बारिश|मौसम|कोहरा|\bbaa?rish\b|\bmausam\b"), ("nearest hospital", r"अस्पताल|\baspatal\b"), ("nearest petrol pump", r"पेट्रोल पंप"), ("nearest pharmacy", r"दवा की दुकान|मेडिकल स्टोर"),
+    ("hurt", r"घायल|चोट|बेहोश|खून"), ("on fire", r"आग लग|\baag lag"), ("ambulance number", r"ए[मं]्?बुलेंस|पुलिस (का )?नंबर"), ("fare", r"किराया|किराए"), ("parking", r"पार्किंग"), ("last metro time", r"मेट्रो.*(कब|समय|आखिरी|पहली)|(आखिरी|पहली).*मेट्रो"), ("best time", r"सबसे (अच्छा|साफ) समय|किस समय|कब (जाना|निकल|टहल)"),
     ("asthma", r"अस्थमा|दमा\b|\bdama\b"), ("breathing", r"सांस|साँस|फेफड|\bsaans\b"), ("heart", r"दिल की|दिल के मरीज|हृदय"), ("elderly", r"बुजुर्ग|बूढ|दादा|दादी|नाना|नानी"), ("children", r"बच्च|शिशु|\bbach+[aeo]n?\b"), ("pregnant", r"गर्भवती"),
     ("go out", r"बाहर|टहल|सैर|दौडने|व्यायाम|कसरत|\bbahar\b"), ("safe", r"सुरक्षित|ठीक (रहेगा|है|होगा)"),
-    ("metro", r"मेट्रो"), ("bus", r"\bबस\b(?! से)"), ("report", r"शिकायत|रिपोर्ट"),
+    ("bike", r"बाइक|मोटरसाइकिल|स्कूटर|स्कूटी"), ("auto", r"ऑटो|रिक्शा"), ("car", r"\bकार\b|टैक्सी"), ("metro", r"मेट्रो"), ("bus", r"\bबस\b(?! से)"), ("report", r"शिकायत|रिपोर्ट"),
     ("pothole", r"गड्ढ|टूटी सडक|खराब सडक"), ("waterlogging", r"जलभराव|पानी भर"), ("accident", r"दुर्घटना|एक्सीडेंट|हादसा"), ("broken signal", r"(सिग्नल|लाइट).*(खराब|बंद|टूट)"),
     ("on foot", r"पैदल"), ("cycle", r"साइकिल|साईकिल"),
 )
@@ -106,6 +107,11 @@ def plain_english(question: str) -> str:
             how = " on foot" if "on foot" in meanings else " cycle" if "cycle" in meanings else ""
             return f"{'metro ' if 'metro' in meanings else ''}from {_place_name(start)} to {_place_name(end)}{how}"
     place = _place_before_joiner(text)
+    going = re.search(r"(कैसे (जा|पहुं|पहुँ)|जाना है|रास्ता|kaise ja|jana hai|rasta)", text)
+    if going and not meanings:
+        words = [w for w in re.sub(r"[?।.!,]", " ", text).split() if w not in _NOT_A_PLACE and w not in _JOIN and not re.match(r"(जा|पहुं|पहुँ|रास्त|कैसे|ja|pahu|ras|raas)", w)]
+        if words:
+            return f"route to {_place_name(words[:4])}"
     if not meanings and not place:
         return question
     if place and place in meanings:
@@ -163,6 +169,43 @@ def outdoor_question(text: str) -> dict | None:
     return None
 
 
+# --- Bike or metro? -----------------------------------------------------------------------------
+
+# Least road air and least effort first.
+MODES = (("metro", r"metro"), ("car", r"car|cab|taxi"), ("bus", r"bus"), ("auto", r"auto|e-?rickshaw|rickshaw"), ("bike", r"motor ?(?:bike|cycle)|bike|scooter|scooty|two[- ]wheeler"), ("cycle", r"bicycle|cycle|cycling"), ("walk", r"walk|walking|on foot"))
+
+
+def travel_choice(text: str, translated: bool = False) -> list[str]:
+    """The ways to travel that a question asks to choose between, best for the lungs first. Empty when it is not such a question."""
+    low = text.lower()
+    found = [name for name, pattern in MODES if re.search(rf"\b(?:{pattern})s?\b", low)]
+    choosing = translated or re.search(r"\b(or|vs\.?|versus|ya|better|best|safer|healthier|should)\b", low)
+    if len(found) == 1:       # "Is the metro all right for asthma?"; a walk is a question about going out
+        asks = re.search(r"\b(safe|okay|ok|good|fine|can|should|better|bad)\b", low)
+        return found if asks and who_in(text) and found[0] not in ("walk", "cycle") else []
+    return found if choosing else []
+
+
+def who_in(text: str) -> str | None:
+    return next((name for name, pattern in WHO if re.search(pattern, text, re.IGNORECASE)), None)
+
+
+MODE_WORDS = {
+    "en": {"metro": "the metro", "car": "a car", "bus": "a bus", "auto": "an auto", "bike": "a bike", "cycle": "a bicycle", "walk": "walking"},
+    "hi": {"metro": "मेट्रो", "car": "कार", "bus": "बस", "auto": "ऑटो", "bike": "बाइक", "cycle": "साइकिल", "walk": "पैदल"},
+}
+MODE_WHY = {
+    "en": {"metro": "You are off the road and don’t have to exert yourself.", "car": "Keep the windows shut and the air on recirculate.", "bus": "A seat away from the door keeps you out of most of the exhaust, and there is no effort."},
+    "hi": {"metro": "आप सड़क के धुएँ से दूर रहते हैं और मेहनत भी नहीं होती।", "car": "खिड़कियाँ बंद रखें और एसी की हवा अंदर ही घूमने दें।", "bus": "दरवाज़े से दूर बैठें तो धुआँ कम लगता है, और मेहनत नहीं होती।"},
+}
+POLLUTANT = {"en": {"O3": "ozone", "NO2": "nitrogen dioxide (NO₂)", "SO2": "sulphur dioxide (SO₂)", "CO": "carbon monoxide"}, "hi": {"O3": "ओज़ोन", "NO2": "NO₂", "SO2": "SO₂", "CO": "कार्बन मोनोऑक्साइड"}}
+MONTHS = {"en": "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), "hi": "जनवरी फ़रवरी मार्च अप्रैल मई जून जुलाई अगस्त सितंबर अक्टूबर नवंबर दिसंबर".split()}
+
+
+def day_label(lang: str, date) -> str:
+    return f"{date.day} {MONTHS[lang][date.month - 1]}"
+
+
 # --- What the assistant says --------------------------------------------------------------------
 
 BANDS = ("Good", "Satisfactory", "Moderate", "Poor", "Very Poor", "Severe")
@@ -170,7 +213,7 @@ WORDS = {
     "hi": {
         "Good": "अच्छी", "Satisfactory": "संतोषजनक", "Moderate": "मध्यम", "Poor": "ख़राब", "Very Poor": "बहुत ख़राब", "Severe": "गंभीर",
         "Low": "कम", "High": "ज़्यादा", "Heavy": "भारी जाम", "Slow": "धीमा", "Closed": "बंद",
-        "Accident": "दुर्घटना", "Waterlogging": "जलभराव", "Road damage": "सड़क की ख़राबी", "Broken signal": "ख़राब सिग्नल", "Traffic jam": "जाम",
+        "Accident": "दुर्घटना", "Waterlogging": "जलभराव", "Road damage": "सड़क की ख़राबी", "Broken signal": "ख़राब सिग्नल", "Traffic jam": "जाम", "Street light not working": "बंद स्ट्रीट लाइट", "Open manhole": "खुला मैनहोल", "Garbage on the road": "सड़क पर कचरा", "Fallen tree": "गिरा हुआ पेड़",
         "Air quality · Copernicus CAMS model": "वायु गुणवत्ता · Copernicus CAMS मॉडल", "Live speeds · TomTom": "लाइव रफ़्तार · TomTom", "Routes · OpenStreetMap": "रास्ते · OpenStreetMap",
         "submitted": "मिल गई, जाँच बाकी है", "reviewing": "देखी जा रही है", "verified": "शहर की टीम ने पुष्टि की", "resolved": "ठीक हो गई", "dismissed": "बिना कार्रवाई बंद",
     },
@@ -198,7 +241,10 @@ TEXT = {
         "help": "I can help with four things:\n\n• **Routes** – “from Charbagh to Hazratganj”\n• **Traffic** – “traffic near Gomti Nagar”\n• **Air quality** – “how is the air in Lucknow?” or “is it safe to go out tomorrow morning?”\n• **Road problems** – “report a pothole near Alambagh”",
         "no_report": "I can't find a report with the number **{ref}**. Please check it and try again.",
         "report_status": "Report **{ref}** is **{status}**: {meaning}.\n\n{title}", "team_note": "\nNote from the city team: {note}",
-        "report_where": "I can file that. Where is the {problem}? For example: “report {problem} near Alambagh, Lucknow”.",
+        "report_where": "I can file that. **Where is it?** Type the place, for example “Alambagh, Lucknow”, or use your location.", "report_offer": "I can pass this on to the city team: **{problem}{near}**. Nothing is sent until you say so.", "report_what": "What is the problem, and where? For example: “report a pothole near Alambagh”.", "report_cant": "I can only pass on road problems: potholes, accidents, waterlogging, broken signals or street lights, jams, garbage and fallen trees.",
+        "emergency_report": "\n\nTo tell the city team about the road as well, send them a report.", "near_start": "Near which place? Type it, or use your location.", "near_list": "**Nearest {what} to {place}**\n{items}\nFrom OpenStreetMap. Please call ahead to check that it is open.", "near_busy": "I couldn’t get the map of {what} near {place} right now. Please try again in a minute, or search in Google Maps.", "near_none": "The map shows no {what} within 2.5 km of {place}.", "near_item": "• {name}, {km}",
+        "noted": "Noted, I’ll keep that in mind in this chat. Try “bike or metro?” or “is it safe to go out tomorrow morning?”.", "compare": "**{best} has the cleaner air now.**", "compare_same": "**The air is about the same.**", "compare_item": "• {place}: AQI {aqi} ({band})", "why_air": "**Air in {place} now: AQI {aqi} ({band}), mostly {main}.**\nI can’t see the exact source. In north India, winter air is often bad because cold, still air traps smoke, exhaust and dust near the ground.",
+        "traffic_now_only": "I can only see traffic right now, not a forecast. This is how it is now.", "no_fare": "I don’t have bus routes or timetables. Here is the trip by road; the Metro & bus page lists bus stops near you.", "unsure": "Sorry, I didn’t understand that.\n\n", "if_urgent": "In an emergency, call **112**.\n\n",
         "report_saved": "Your report is saved: **{problem} near {place}**.\n\nYour report number is **{ref}**. Ask me “status of {ref}” any time.",
         "emergency": "**If anyone is hurt, call 112 now.** This report does not alert the police or an ambulance.\n\n",
         "metro": "Open **Metro & bus** in the menu: pick your first and last metro station and it shows the lines, changes and time. It covers the Delhi and Lucknow metro, and lists bus stops near you.",
@@ -206,12 +252,16 @@ TEXT = {
         "ask_both": "Where would you like to go? Tell me both places, for example **“from Charbagh to Hazratganj”**.", "ask_start": "Where are you starting from? For example: **“from Charbagh to {end}”**.",
         "your_location": "your location", "your_destination": "your destination",
         "no_route": "The route service isn't answering right now, so I can't give you a route from {start} to {end}. It is about {km} km in a straight line. Please try again in a minute.",
-        "driving": "by road", "walking": "on foot", "cycling": "by bicycle", "fastest": "Fastest {how}: **{km} km, about {time}**", "co2": ", roughly {kg} kg CO₂ by petrol car.", "other_route": "• Alternative {n}: {km} km, about {time}",
+        "driving": "by road", "walking": "on foot", "cycling": "by bicycle", "fastest": "Fastest {how}: **{km} km, about {time}**", "co2": ", roughly {kg} kg CO₂ {vehicle}.", "by_car": "by petrol car", "by_two_wheeler": "by two-wheeler", "by_auto": "by CNG auto", "by_e_rickshaw": "by e-rickshaw", "other_route": "• Alternative {n}: {km} km, about {time}",
         "air_there": "Air at your destination: AQI **{aqi}** ({band}).", "route_note": "These times don't include live traffic. Open the Route planner to see the map.",
         "not_found_place": "I couldn't find **{name}** on the map. Try a nearby landmark or add the city.", "ask_place": "Which place? For example **“air quality in Lucknow”** or **“traffic near India Gate”**. You can also turn on location.",
         "traffic": "**Traffic near {place}: {level}**\n", "road": "• {road}: {status}, {speed} km/h (usually {usual})", "road_closed": "• {road}: {status}", "roads_ok": "All {n} roads I checked are moving normally.", "no_traffic": "I can't see live traffic near {place} right now. {note}",
         "air": "**Air near {place}: AQI {aqi} ({band})**\n{advice}", "later": "\nExpected in 6 hours: {aqi} ({band}).", "no_air": "I can't get air quality for {place} right now. Please try again in a minute.",
-        "outlook": "**{place}, {when}: AQI about {aqi} ({band})**\n{verdict}", "worse_then": "\nThe air at that time looks worse than the day’s average, so I have been careful here.", "cleanest": "\nCleanest hour: {hour}.",
+        "outlook": "**{place}, {when} ({date}): AQI about {aqi} ({band})**\nMostly from {main}. PM2.5 should be about {pm25} µg/m³ in those hours.\n{verdict}", "outlook_pm": "**{place}, {when} ({date}): AQI about {aqi} ({band})**\nMostly from PM2.5, about {pm25} µg/m³ in those hours.\n{verdict}",
+        "coming": "\nIf you meant {when} ({date}), just a few hours away: AQI about {aqi} ({band}), mostly from {main}.",
+        "choice_air": "Air in {place} now: AQI {aqi} ({band}).", "choice_at_risk": "**For {who}, {best} is the better choice.** {why}", "choice_dirty": "**Take {best} today.** {why}", "choice_fine": "**The air is fine for any of these today.** Pick by time and cost.",
+        "choice_only_ok": "**{best} is a sensible choice for {who}.** {why}", "choice_open_ok": "**The air is fine for {who} on {best} today.** I can only judge the air, not whether riding is safe.", "choice_only_bad": "**{best} is not a good idea for {who} in this air.** A closed vehicle keeps you out of the road fumes.",
+        "choice_other": "With {others} you are in the exhaust for the whole trip.", "choice_mask": "Wear an N95 mask for the part outdoors.", "choice_earlier": "You mentioned {who} earlier, so I kept that in mind.", "choice_road": "By road it is {km} km, about {time} without traffic.", "choice_metro": "For stations and time, ask “metro from Charbagh to Hazratganj”.", "no_metro": "{place} has no metro.", "worse_then": "\nThe air at that time looks worse than the day’s average, so I have been careful here.", "cleanest": "\nCleanest hour: {hour}.",
         "health_note": "\nThis is about the air only. Follow the doctor's advice, keep any prescribed inhaler or medicine close, and call 112 if breathing becomes hard.", "general_note": "\nThis is about the air only.",
         "now": "right now", "mins": "{m} min", "hours": "{h} h {m} min",
     },
@@ -219,7 +269,10 @@ TEXT = {
         "help": "मैं चार चीज़ों में मदद कर सकता हूँ:\n\n• **रास्ता** – “चारबाग से हज़रतगंज”\n• **यातायात** – “गोमती नगर में ट्रैफ़िक”\n• **हवा** – “लखनऊ की हवा कैसी है?” या “क्या कल सुबह बाहर जाना ठीक है?”\n• **सड़क की समस्या** – “आलमबाग के पास गड्ढे की शिकायत”",
         "no_report": "**{ref}** नंबर की कोई शिकायत नहीं मिली। नंबर जाँचकर फिर कोशिश करें।",
         "report_status": "शिकायत **{ref}**: **{meaning}**।\n\n{title}", "team_note": "\nशहर की टीम का संदेश: {note}",
-        "report_where": "मैं यह शिकायत दर्ज कर सकता हूँ। {problem} कहाँ है? जैसे: “आलमबाग, लखनऊ के पास गड्ढे की शिकायत”।",
+        "report_where": "मैं यह शिकायत दर्ज कर सकता हूँ। **यह कहाँ है?** जगह लिखें, जैसे “आलमबाग, लखनऊ”, या अपनी लोकेशन दें।", "report_offer": "मैं यह बात शहर की टीम तक पहुँचा सकता हूँ: **{problem}{near}**। आपके कहने पर ही भेजूँगा।", "report_what": "क्या समस्या है और कहाँ? जैसे: “आलमबाग के पास गड्ढे की शिकायत”।", "report_cant": "मैं सिर्फ़ सड़क की समस्याएँ भेज सकता हूँ: गड्ढा, दुर्घटना, जलभराव, ख़राब सिग्नल या स्ट्रीट लाइट, जाम, कचरा और गिरे पेड़।",
+        "emergency_report": "\n\nसड़क की जानकारी शहर की टीम को भी देनी हो तो शिकायत भेजें।", "near_start": "किस जगह के पास? नाम लिखें या अपनी लोकेशन दें।", "near_list": "**{place} के सबसे पास: {what}**\n{items}\nजानकारी OpenStreetMap से है। जाने से पहले फ़ोन करके पूछ लें कि खुला है या नहीं।", "near_busy": "{place} के पास {what} का नक़्शा अभी नहीं मिल रहा। एक मिनट बाद फिर कोशिश करें, या Google Maps में देखें।", "near_none": "{place} के 2.5 किमी में नक़्शे पर कोई {what} नहीं मिला।", "near_item": "• {name}, {km}",
+        "noted": "ठीक है, इस बातचीत में ध्यान रखूँगा। पूछें: “बाइक या मेट्रो?” या “क्या कल सुबह बाहर जाना ठीक है?”", "compare": "**अभी {best} की हवा ज़्यादा साफ़ है।**", "compare_same": "**दोनों जगह हवा लगभग एक जैसी है।**", "compare_item": "• {place}: AQI {aqi} ({band})", "why_air": "**{place} की हवा अभी: AQI {aqi} ({band}), सबसे बड़ा कारण {main}।**\nठीक-ठीक स्रोत मुझे नहीं दिखता। उत्तर भारत में सर्दियों में ठंडी, रुकी हुई हवा धुआँ और धूल ज़मीन के पास रोक लेती है।",
+        "traffic_now_only": "मैं सिर्फ़ अभी का ट्रैफ़िक देख सकता हूँ, आगे का अनुमान नहीं। अभी ऐसा है:", "no_fare": "मेरे पास बस के रूट या समय नहीं हैं। सड़क का रास्ता यह है; बस स्टॉप “मेट्रो और बस” पेज पर हैं।", "unsure": "माफ़ करें, समझ नहीं पाया।\n\n", "if_urgent": "आपात स्थिति में **112** पर फ़ोन करें।\n\n",
         "report_saved": "आपकी शिकायत दर्ज हो गई: **{problem}, {place} के पास**।\n\nशिकायत नंबर **{ref}** है। इसे सँभालकर रखें।",
         "emergency": "**कोई घायल है तो अभी 112 पर फ़ोन करें।** यह शिकायत पुलिस या एम्बुलेंस तक नहीं पहुँचती।\n\n",
         "metro": "मेन्यू में **मेट्रो और बस** खोलें: पहला और आख़िरी स्टेशन चुनें, लाइन, बदलाव और समय दिख जाएगा। इसमें दिल्ली और लखनऊ मेट्रो हैं, और आपके पास के बस स्टॉप भी।",
@@ -227,12 +280,16 @@ TEXT = {
         "ask_both": "कहाँ जाना है? दोनों जगहें बताएँ, जैसे **“चारबाग से हज़रतगंज”**।", "ask_start": "आप कहाँ से चलेंगे? जैसे: **“चारबाग से {end}”**।",
         "your_location": "आपकी जगह", "your_destination": "आपकी मंज़िल",
         "no_route": "रास्ते की सेवा अभी जवाब नहीं दे रही, इसलिए {start} से {end} का रास्ता नहीं बता सकता। सीधी दूरी लगभग {km} किमी है। एक मिनट बाद फिर कोशिश करें।",
-        "driving": "सड़क से", "walking": "पैदल", "cycling": "साइकिल से", "fastest": "सबसे तेज़, {how}: **{km} किमी, लगभग {time}**", "co2": ", पेट्रोल कार से लगभग {kg} किलो CO₂।", "other_route": "• दूसरा रास्ता {n}: {km} किमी, लगभग {time}",
+        "driving": "सड़क से", "walking": "पैदल", "cycling": "साइकिल से", "fastest": "सबसे तेज़, {how}: **{km} किमी, लगभग {time}**", "co2": ", {vehicle} से लगभग {kg} किलो CO₂।", "by_car": "पेट्रोल कार", "by_two_wheeler": "दोपहिया", "by_auto": "CNG ऑटो", "by_e_rickshaw": "ई-रिक्शा", "other_route": "• दूसरा रास्ता {n}: {km} किमी, लगभग {time}",
         "air_there": "मंज़िल पर हवा: AQI **{aqi}** ({band})।", "route_note": "इस समय में अभी का ट्रैफ़िक शामिल नहीं है। नक़्शा देखने के लिए “रास्ता खोजें” पेज खोलें।",
         "not_found_place": "**{name}** नक़्शे पर नहीं मिला। पास की कोई जानी-पहचानी जगह या शहर का नाम लिखें।", "ask_place": "किस जगह के लिए? जैसे **“लखनऊ की हवा कैसी है?”** या **“इंडिया गेट के पास ट्रैफ़िक”**।",
         "traffic": "**{place} के पास यातायात: {level}**\n", "road": "• {road}: {status}, {speed} किमी/घंटा (आम तौर पर {usual})", "road_closed": "• {road}: {status}", "roads_ok": "जिन {n} सड़कों को देखा, सब पर गाड़ियाँ आराम से चल रही हैं।", "no_traffic": "{place} के पास का लाइव ट्रैफ़िक अभी नहीं दिख रहा। थोड़ी देर बाद फिर पूछें।",
         "air": "**{place} की हवा: AQI {aqi} ({band})**\n{advice}", "later": "\n6 घंटे बाद का अनुमान: {aqi} ({band})।", "no_air": "{place} की हवा की जानकारी अभी नहीं मिल रही। एक मिनट बाद फिर कोशिश करें।",
-        "outlook": "**{place}, {when}: AQI लगभग {aqi} ({band})**\n{verdict}", "worse_then": "\nउस समय की हवा दिन के औसत से ख़राब दिख रही है, इसलिए सलाह थोड़ी सावधानी वाली है।", "cleanest": "\nसबसे साफ़ समय: {hour}।",
+        "outlook": "**{place}, {when} ({date}): AQI लगभग {aqi} ({band})**\nसबसे बड़ा कारण {main}। उन घंटों में PM2.5 लगभग {pm25} µg/m³ रहेगा।\n{verdict}", "outlook_pm": "**{place}, {when} ({date}): AQI लगभग {aqi} ({band})**\nसबसे बड़ा कारण PM2.5, उन घंटों में लगभग {pm25} µg/m³।\n{verdict}",
+        "coming": "\nअगर आपका मतलब {when} ({date}) से है, जो कुछ ही घंटे दूर है: AQI लगभग {aqi} ({band}), सबसे बड़ा कारण {main}।",
+        "choice_air": "{place} की हवा अभी: AQI {aqi} ({band})।", "choice_at_risk": "**{who} के लिए {best} बेहतर है।** {why}", "choice_dirty": "**आज {best} बेहतर है।** {why}", "choice_fine": "**आज की हवा में ये सभी ठीक हैं।** समय और ख़र्च देखकर चुनें।",
+        "choice_only_ok": "**{who} के लिए {best} ठीक है।** {why}", "choice_open_ok": "**आज की हवा {who} के लिए {best} पर ठीक है।** मैं सिर्फ़ हवा के बारे में बता सकता हूँ, चलाना सुरक्षित है या नहीं, यह नहीं।", "choice_only_bad": "**इस हवा में {who} के लिए {best} ठीक नहीं है।** बंद गाड़ी में सड़क का धुआँ कम लगता है।",
+        "choice_other": "{others} पर पूरे रास्ते धुआँ लगता है।", "choice_mask": "बाहर के हिस्से में N95 मास्क पहनें।", "choice_earlier": "आपने पहले {who} की बात बताई थी, इसलिए ध्यान में रखी।", "choice_road": "सड़क से {km} किमी, बिना ट्रैफ़िक लगभग {time}।", "choice_metro": "स्टेशन और समय के लिए पूछें: “चारबाग से हज़रतगंज मेट्रो”।", "no_metro": "{place} में मेट्रो नहीं है।", "worse_then": "\nउस समय की हवा दिन के औसत से ख़राब दिख रही है, इसलिए सलाह थोड़ी सावधानी वाली है।", "cleanest": "\nसबसे साफ़ समय: {hour}।",
         "health_note": "\nयह सिर्फ़ हवा के बारे में है। डॉक्टर की सलाह मानें, दिया गया इन्हेलर या दवा पास रखें, और साँस लेने में ज़्यादा तकलीफ़ हो तो 112 पर फ़ोन करें।", "general_note": "\nयह सिर्फ़ हवा के बारे में है।",
         "now": "अभी", "mins": "{m} मिनट", "hours": "{h} घंटे {m} मिनट",
     },

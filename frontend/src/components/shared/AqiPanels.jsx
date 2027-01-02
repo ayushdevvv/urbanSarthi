@@ -6,7 +6,7 @@ export function AqiScale({ aqi }) {
   const position = Math.min(100, Math.max(0, aqi <= 50 ? aqi / 50 / 6 : aqi <= 100 ? (1 + (aqi - 50) / 50) / 6 : Math.min(6, 2 + (aqi - 100) / 100) / 6) * 100);
   return <div className="us-aqi-scale" role="img" aria-label={`AQI ${aqi} on a scale from 0 to 500`}>
     <div>{AQI_BANDS.map((band) => <i key={band.name} style={{ background: band.color }}/>)}<em style={{ left: `${position}%` }}/></div>
-    <p aria-hidden="true">{AQI_BANDS.map((band) => <span key={band.name}><b>{band.name}</b><small>{band.range}</small></span>)}</p>
+    <p aria-hidden="true">{AQI_BANDS.map((band) => <span key={band.name} style={{ '--band': band.color }}><b>{band.name}</b><small>{band.range}</small></span>)}</p>
   </div>;
 }
 
