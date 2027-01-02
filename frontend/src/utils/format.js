@@ -4,6 +4,8 @@ const withZone = (value) => (typeof value === 'string' && /^\d{4}-\d\d-\d\d[T ]\
 const asDate = (value) => { const date = value ? new Date(withZone(value)) : null; return date && !Number.isNaN(date.getTime()) ? date : null; };
 
 export const formatTime = (value) => asDate(value)?.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }) || '—';
+/** To the second: 4:05:09 pm. */
+export const formatExactTime = (value) => asDate(value)?.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true }) || '—';
 export const formatDate = (value) => {
   const date = asDate(value);
   if (!date) return '—';

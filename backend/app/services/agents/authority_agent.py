@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 from app.models import CityAlert
 from app.services.agent_engine import CITY_CENTRES, _resolve_city, get_aqi_snapshot, get_traffic_snapshot, recommend_signal_strategy
 from app.services.signal_comparison import comparison_summaries, load_comparisons
-from app.services.agents.base import AgentExecutionResult, call_llm_synthesis, get_llm_provider
-from app.services.agents.citizen_words import MONTHS, WORDS, is_devanagari, place_word
+from app.services.agents.base import AgentExecutionResult, get_llm_provider
+from app.services.agents.citizen_words import MONTHS, WORDS, is_devanagari, is_hinglish, place_word
 from app.services.agents.staff_words import PLAN_HINDI, SITUATIONS, TRAFFIC_HINDI, general_answer, staff_english
 from app.services.agents.understand import understand
 
@@ -214,11 +214,24 @@ def _signed(value: float) -> str:
 
 
 def run_authority_agent(query: str, db: Session | None = None, latitude: float = 28.6139, longitude: float = 77.2090, action_type: str | None = None, action_payload: dict[str, Any] | None = None, language: str | None = None, recent: list[str] | None = None) -> dict[str, Any]:
-    lang = "hi" if is_devanagari(query) or language == "hi" else "en"
-    q = staff_english(query.strip())
-    understood = understand(query.strip(), recent, "authority", lang) if not action_type else None
-    if understood and understood.get("rewrite"):
-        q = understood["rewrite"]
+    """Our own rules answer first. The language model, when a key is set, only says what a question means that they could not read."""
+    asked = dict(db=db, latitude=latitude, longitude=longitude, action_type=action_type, action_payload=action_payload, language=language)
+    found = _by_rules(query, **asked)
+    if not found.pop("weak", None) or action_type:
+        return found
+    understood = understand(query.strip(), recent, "authority", "hi" if is_devanagari(query) or is_hinglish(query) or language == "hi" else "en") or {}
+    engine = {"mode": "llm", "model": get_llm_provider()[2]}
+    if understood.get("rewrite"):
+        better = _by_rules(query, meant=understood["rewrite"], **asked)
+        if not better.pop("weak", None):
+            return {**better, "llm_engine": engine}
+    return {**found, "response": understood["answer"], "llm_engine": engine} if understood.get("answer") else found
+
+
+def _by_rules(query: str, db: Session | None, latitude: float, longitude: float, action_type: str | None, action_payload: dict[str, Any] | None, language: str | None, meant: str | None = None) -> dict[str, Any]:
+    """`meant` is the same question in plainer words. The result has "weak" when all it could give was the help text."""
+    lang = "hi" if is_devanagari(query) or is_hinglish(query) or language == "hi" else "en"
+    q = meant or staff_english(query.strip())
     results: list[dict[str, Any]] = []
     parts: list[str] = []
     extra: dict[str, Any] = {"incidents": None, "simulation": None, "signal_strategy": None}
@@ -236,25 +249,23 @@ def run_authority_agent(query: str, db: Session | None = None, latitude: float =
             db.commit()
             parts.append(f"Report **{reference}** changed from {old} to **{new_status}**.")
             results.append({"tool": "update_incident_status", "available": True, "reference_id": reference, "old_status": old, "new_status": new_status})
-    elif understood and understood.get("answer"):
-        parts.append(understood["answer"])
     else:
         named_city = next((name for name in CITY_CENTRES if has(rf"\b{name}\b")), None)
         if named_city:
             latitude, longitude = CITY_CENTRES[named_city]
         pair = _both_named(q)
-        situation = next((plan for pattern, plan in SITUATIONS if has(pattern)), None) if has(r"\b(plans?|signals?|timing)\b") and not pair else None
+        situation = next((plan for pattern, plan in SITUATIONS if has(pattern)), None) if has(r"\b(plans?|signals?|timing)\b|\b(what|which)\b.*\b(run|use|do|set|pick|choose|now)\b|\bwe have\b") and not pair and not has(r"\b(reports?|complaints?|air|aqi|sensors?|forecast|speeds?)\b") else None
         # "School is closing and north-south is heavy": which road is heavy says more than the place does.
         situation = None if situation and has(r"\b(north|south|east|west|both directions)\b") and _traffic_described(q) else situation
         if situation:
-            q = f"{q} {situation}"
+            q = f"{q} plan {situation}"
         metric = next((item for item in _METRICS if has(item[1])), None) if has(r"\b(which|what|best|most|least|shortest|lowest)\b") and has(r"\bplans?\b") and not pair and not situation else None
         general = general_answer(q, lang) if not pair and not situation and not metric else None
         special = None
         if general:
             special = general
-        elif has(r"\bsensors?\b") and db is not None and (status := _sensor_status(db, lang)):
-            special = status
+        elif has(r"\bsensors?\b"):
+            special = (_sensor_status(db, lang) if db is not None else None) or ("No sensor has sent a reading yet." if lang == "en" else "अभी किसी सेंसर ने कोई माप नहीं भेजी।")
             results.append({"tool": "sensor_status", "available": True, "data_mode_label": "Our own sensor"})
         elif len(pair) > 1:
             special = _compare_plans(pair, lang) + (_GRID_HINDI if lang == "hi" else _GRID_NOTE)
@@ -265,17 +276,23 @@ def run_authority_agent(query: str, db: Session | None = None, latitude: float =
                 special = f"{metric[3]} के लिए **{PLAN_HINDI[best['name']]}** सबसे अच्छी रही: {_percent_hindi(best['change_percent'][metric[0]])}, {TRAFFIC_HINDI[best['demand_label']]}।{_GRID_HINDI}"
         elif pair and has(r"\b(green|red|yellow|seconds|cycle|timings?|how long)\b"):
             special = _timings(pair[0], lang)
-        elif has(r"\b(plan|timing)\b") and has(r"\b(right now|now|currently|at the moment)\b") and not _traffic_described(q) and not pair:
+        elif (has(r"\b(plan|timing)\b") and has(r"\b(right now|now|currently|at the moment)\b") or has(r"^\W*what (should|do|can) (i|we) (do|run|use|set)( (right )?now| today)?\W*$")) and not situation and not _traffic_described(q) and not pair:
             special = _right_now(lang) + (_GRID_HINDI if lang == "hi" else _GRID_NOTE)
         if special:
             parts.append(special)
             if not results:
                 results.append({"tool": "signal_plan_results" if not general else "app_facts", "available": True, "finding": special})
-            return _finish(query, parts, results, extra, lang, write=False)
+            return _finish(query, parts, results, extra, lang)
         wants_reports = has(r"\b(incidents?|reports?|triage|complaints?|potholes?|accidents?|attention)\b")
         wants_signals = has(r"\b(signals?|plans?|timing|phases?|cycle|green|priority|simulat\w*|scenario|intervention|what.?if)\b")
         wants_forecast = has(r"\b(forecast|predict\w*|model|accura\w*|xgboost)\b")
         wants_traffic, wants_air = has(r"\b(traffic|congest\w*|jams?|hotspots?|speeds?|bottlenecks?)\b"), has(r"\b(aqi|air|pollut\w*|emissions?|pm\s*2\.?5)\b")
+
+        # "Summarise the city for my briefing": what is waiting, the roads, the air and our sensor, all as they are now.
+        briefing = has(r"\b(briefing|brief me|summar(y|i[sz]e\w*)|overview|catch me up|what.?s (happening|going on|new)|city status)\b") and not has(r"\b(plans?|signals?|forecast)\b")
+        if briefing:
+            wants_reports = wants_traffic = wants_air = True
+            wants_signals = wants_forecast = False
 
         described = _traffic_described(q)
         # "Which plan should I avoid?" and "why is off-peak worse?" are about plans even when they don't say so.
@@ -349,7 +366,11 @@ def run_authority_agent(query: str, db: Session | None = None, latitude: float =
             results.append(air)
             parts.append(f"**Air now, {_resolve_city(latitude, longitude)['name']}: AQI {air['current']['aqi']} ({air['current']['category']})**, mostly {air['current']['dominant_pollutant']}." if air["available"] else air["note"])
 
-    return _finish(query, parts, results, extra, lang, write=bool(results) and not action_type, question=q)
+        if briefing and db is not None and (status := _sensor_status(db, lang)):
+            parts.append(status)
+            results.append({"tool": "sensor_status", "available": True, "data_mode_label": "Our own sensor", "finding": status})
+
+    return _finish(query, parts, results, extra, lang, question=q)
 
 
 def _hindi(results: list[dict[str, Any]], extra: dict[str, Any], question: str) -> str | None:
@@ -373,20 +394,18 @@ def _hindi(results: list[dict[str, Any]], extra: dict[str, Any], question: str) 
             lines.append(f"**{city} में अभी यातायात: {words.get(result['summary']['congestion_level'], result['summary']['congestion_level'])}**\n" + "\n".join(f"• {road['road']}: {words.get(road['status'], 'सामान्य')}" + ("" if road["status"] == "Closed" else f", {road['speed_kmph']} किमी/घंटा (आम तौर पर {road['usual_kmph']})") for road in result["roads"][:4]) if result["available"] else "अभी लाइव ट्रैफ़िक नहीं मिल रहा।")
         elif tool == "get_aqi_snapshot":
             lines.append(f"**{place_word('hi', _resolve_city(result['latitude'], result['longitude'])['name'])} की हवा अभी: AQI {result['current']['aqi']} ({words[result['current']['category']]})**, सबसे बड़ा कारण {result['current']['dominant_pollutant']}।" if result["available"] else "हवा की जानकारी अभी नहीं मिल रही।")
+        elif tool == "sensor_status" and result.get("finding"):
+            lines.append(result["finding"])
     return "\n\n".join(lines) or None
 
 
-def _finish(query: str, parts: list[str], results: list[dict[str, Any]], extra: dict[str, Any], lang: str, write: bool, question: str = "") -> dict[str, Any]:
-    """The answer in the person's language, written by the language model if there is one."""
-    provider, _, model = get_llm_provider()
-    written = call_llm_synthesis(
-        f"You are the UrbanSaarthi operations assistant for city traffic staff. Answer in at most 5 short sentences of simple {'Hindi, in Devanagari script' if lang == 'hi' else 'English'}. Use only the numbers in the tool results. "
-        "Always say when a result comes from the simulated sample grid. If a result has a 'simulation' entry, that is the plan to recommend: never suggest a plan measured in a different kind of traffic. If a result has a 'finding', answer from that.", query, results) if write else None
+def _finish(query: str, parts: list[str], results: list[dict[str, Any]], extra: dict[str, Any], lang: str, question: str = "") -> dict[str, Any]:
+    """The answer in the person's language."""
     plain = (_hindi(results, extra, question) if lang == "hi" and question else None) or "\n\n".join(parts) or (HELP_HI if lang == "hi" else HELP)
     return AgentExecutionResult(
-        agent_role="authority", query=query, response_text=written or plain,
+        agent_role="authority", query=query, response_text=plain,
         steps=[{"step": i + 1, "tool": r["tool"], "status": "success" if r.get("available", True) else "unavailable", "data_mode": r.get("data_mode"), "data_mode_label": r.get("data_mode_label"), "result": r} for i, r in enumerate(results)],
         tools_called=[r["tool"] for r in results], data_mode="mixed" if results else "none",
         data_mode_label=" · ".join(dict.fromkeys(r["data_mode_label"] for r in results if r.get("data_mode_label") and r.get("available", True))),
-        llm_mode="llm" if written else "rule_based_fallback", llm_model=model if written and provider != "fallback" else None, extra_data=extra,
+        extra_data={**extra, "weak": None if parts else "unread"},
     ).to_dict()

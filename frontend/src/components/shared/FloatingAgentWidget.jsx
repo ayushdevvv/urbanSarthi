@@ -42,6 +42,18 @@ function metroAnswer(query, cityId, siteInHindi) {
   return `**${result.from.name} → ${result.to.name}: about ${best.minutes} min**\n${best.legs.map((leg) => (leg.kind === 'walk' ? `• Walk to ${leg.to}, ${leg.minutes} min` : `• ${leg.line}: ${leg.from} to ${leg.to}, ${leg.stops} stops`)).join('\n')}\nTimes are estimates from the line map.`;
 }
 
+/** "Bike or metro from A to B?": the server compares the air and the road, and the line map here adds the metro time. */
+const METRO_HINT = /(?:For stations and time, ask “metro from Charbagh to Hazratganj”\.|[^\n।]*“चारबाग से हज़रतगंज मेट्रो”[^\n।]*।)/;
+function withMetroTime(text, query, cityId, hindi) {
+  const match = /from\s+(.+?)\s+to\s+(.+?)[?.!]*$/i.exec(query);
+  const named = hindiMetroTrip(query) || (match && [match[1], match[2].replace(/\s+by\s.*$/i, '')]);
+  if (!text || !/metro|मेट्रो/i.test(query) || !METRO_HINT.test(text) || !named) return text;
+  const trip = planMetroJourney(named[0], named[1], ['lucknow', 'delhi'].includes(cityId) ? cityId : null), best = trip.options[0];
+  if (!best) return text;
+  const stops = best.legs.reduce((sum, leg) => sum + (leg.stops || 0), 0);
+  return text.replace(METRO_HINT, hindi ? `**मेट्रो से:** ${hindiNameOf(trip.from.name)} से ${hindiNameOf(trip.to.name)}, लगभग ${best.minutes} मिनट, ${stops} स्टेशन।` : `**By metro:** ${trip.from.name} to ${trip.to.name}, about ${best.minutes} min, ${stops} stops.`);
+}
+
 export default function FloatingAgentWidget({ mode = 'citizen' }) {
   const staff = mode === 'authority';
   const { city, language } = useApp();
@@ -96,7 +108,7 @@ export default function FloatingAgentWidget({ mode = 'citizen' }) {
       if (metro) reply = { text: metro };
       else {
         const data = await api.post(staff ? '/agent/authority/chat' : '/agent/citizen/chat', { query: question, latitude: options.point?.latitude ?? city.latitude, longitude: options.point?.longitude ?? city.longitude, ...(hindi ? { language: 'hi' } : {}), ...(staff ? {} : { precise: Boolean(options.point) }), recent: messages.filter((item) => item.from === 'me').slice(-4).map((item) => item.asked || item.text) }, { timeoutMs: 40000 });
-        reply = { text: data.response, source: data.data_mode_label, suggestions: data.suggestions, completeWith: data.complete_with, needsPlace: data.needs_place, language: data.language, question };
+        reply = { text: staff ? data.response : withMetroTime(data.response, question, city.id, data.language === 'hi'), source: data.data_mode_label, suggestions: data.suggestions, completeWith: data.complete_with, needsPlace: data.needs_place, language: data.language, question };
       }
     } catch (err) { reply = { text: err.status === 429 ? err.message : 'I couldn’t reach our server. Please try again in a minute.' }; }
     setMessages((old) => [...old, { from: 'app', ...reply }]); setBusy(false);

@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 
 PLACES = {
     "लखनऊ": "lucknow", "लखनउ": "lucknow", "दिल्ली": "delhi", "नई दिल्ली": "new delhi", "कानपुर": "kanpur", "गोवा": "goa", "मुंबई": "mumbai", "मुम्बई": "mumbai", "बेंगलुरु": "bengaluru", "जयपुर": "jaipur",
-    "चारबाग": "charbagh", "चारबाग रेलवे स्टेशन": "charbagh", "चारबाग स्टेशन": "charbagh", "हजरतगंज": "hazratganj", "गोमती नगर": "gomti nagar", "गोमतीनगर": "gomti nagar", "आलमबाग": "alambagh", "अमीनाबाद": "aminabad",
+    "चारबाग": "charbagh", "चारबाग रेलवे स्टेशन": "charbagh", "चारबाग स्टेशन": "charbagh", "हजरतगंज": "hazratganj", "गोमती नगर": "gomti nagar", "गोमतीनगर": "gomti nagar", "आलमबाग": "alambagh", "अमीनाबाद": "aminabad", "मुंशी पुलिया": "munshi pulia",
     "इंदिरा नगर": "indira nagar lucknow", "इंदिरानगर": "indira nagar lucknow", "बडा इमामबाडा": "bara imambara", "लखनऊ एयरपोर्ट": "lucknow airport", "लखनऊ हवाई अड्डा": "lucknow airport",
     "इंडिया गेट": "india gate", "कनॉट प्लेस": "connaught place", "आनंद विहार": "anand vihar", "कश्मीरी गेट": "kashmere gate", "अक्षरधाम": "akshardham", "हौज खास": "hauz khas", "एम्स": "aiims",
     "नई दिल्ली रेलवे स्टेशन": "new delhi railway station", "पणजी": "panaji", "मडगांव": "margao", "कलंगुट": "calangute",
@@ -22,10 +22,10 @@ CITY_HINDI = {"Lucknow": "लखनऊ", "Delhi": "दिल्ली", "New Del
 
 _MEANINGS = (      # (what the person may write, what it means here)
     ("air", r"हवा|वायु|प्रदूषण|एक्यूआई|धुआं|धुंध|मास्क|\bhawa\b|\bpradu?o?o?shan\b"),
-    ("traffic", r"ट्रैफिक|ट्रेफिक|यातायात|जाम\b|भीड|\bjam\b"), ("rain weather", r"बारिश|मौसम|कोहरा|\bbaa?rish\b|\bmausam\b"), ("nearest hospital", r"अस्पताल|\baspatal\b"), ("nearest petrol pump", r"पेट्रोल पंप"), ("nearest pharmacy", r"दवा की दुकान|मेडिकल स्टोर"),
+    ("traffic", r"ट्रैफिक|ट्रेफिक|यातायात|जाम\b|भीड|\bjam\b"), ("rain weather", r"बारिश|मौसम|कोहरा|\bbaa?rish\b|\bmausam\b"), ("nearest hospital", r"अस्पताल|\baspatal\b|\bhospital\b"), ("nearest petrol pump", r"पेट्रोल पंप|\bpetrol\b"), ("nearest pharmacy", r"दवा की दुकान|मेडिकल स्टोर|\b(medical store|chemist|pharmacy|dawa)\b"),
     ("hurt", r"घायल|चोट|बेहोश|खून"), ("on fire", r"आग लग|\baag lag"), ("ambulance number", r"ए[मं]्?बुलेंस|पुलिस (का )?नंबर"), ("fare", r"किराया|किराए"), ("parking", r"पार्किंग"), ("last metro time", r"मेट्रो.*(कब|समय|आखिरी|पहली)|(आखिरी|पहली).*मेट्रो"), ("best time", r"सबसे (अच्छा|साफ) समय|किस समय|कब (जाना|निकल|टहल)"),
-    ("asthma", r"अस्थमा|दमा\b|\bdama\b"), ("breathing", r"सांस|साँस|फेफड|\bsaans\b"), ("heart", r"दिल की|दिल के मरीज|हृदय"), ("elderly", r"बुजुर्ग|बूढ|दादा|दादी|नाना|नानी"), ("children", r"बच्च|शिशु|\bbach+[aeo]n?\b"), ("pregnant", r"गर्भवती"),
-    ("go out", r"बाहर|टहल|सैर|दौडने|व्यायाम|कसरत|\bbahar\b"), ("safe", r"सुरक्षित|ठीक (रहेगा|है|होगा)"),
+    ("asthma", r"अस्थमा|दमा\b|\bdama\b"), ("breathing", r"सांस|साँस|फेफड|\bsaans\b"), ("heart", r"दिल की|दिल के मरीज|हृदय"), ("elderly", r"बुजुर्ग|बूढ|दादा|दादी|नाना|नानी|\b(bu[zj]urg|dadi|dada|nani|nana)\b"), ("children", r"बच्च|शिशु|\bbac?h?c?h+[aeo]n?\b"), ("pregnant", r"गर्भवती"),
+    ("go out", r"बाहर|टहल|सैर|दौडने|व्यायाम|कसरत|खेल|\b(bahar|walk|ghoo?m\w*|tahal\w*|khel\w*)\b"), ("safe", r"सुरक्षित|ठीक (रहेगा|है|होगा)|\b(safe|thee?k|thik|surakshit)\b"),
     ("bike", r"बाइक|मोटरसाइकिल|स्कूटर|स्कूटी"), ("auto", r"ऑटो|रिक्शा"), ("car", r"\bकार\b|टैक्सी"), ("metro", r"मेट्रो"), ("bus", r"\bबस\b(?! से)"), ("report", r"शिकायत|रिपोर्ट"),
     ("pothole", r"गड्ढ|टूटी सडक|खराब सडक"), ("waterlogging", r"जलभराव|पानी भर"), ("accident", r"दुर्घटना|एक्सीडेंट|हादसा"), ("broken signal", r"(सिग्नल|लाइट).*(खराब|बंद|टूट)"),
     ("on foot", r"पैदल"), ("cycle", r"साइकिल|साईकिल"),
@@ -37,8 +37,13 @@ _TIMES = (
 _JOIN = {"की", "का", "के", "में", "मे", "पर", "ki", "ka", "ke", "mein", "me"}
 _NOT_A_PLACE = set("""क्या है हैं हो कैसी कैसा कैसे कितनी कितना कहां अभी आज कल परसों सुबह शाम दोपहर रात मुझे मैं हम मेरे मेरी मेरा हमारे हमारी अपने पिता पापा माता मम्मी मां दादा दादी बेटे बेटी बच्चों बच्चे भाई बहन दोस्त लिए को से तक और या इस उस
  हवा वायु प्रदूषण ट्रैफिक यातायात जाम मौसम सडक घर शहर इलाके बाहर जाना बताओ बताइए बताएं बारे समय ठीक सुरक्षित अस्थमा दमा सांस मेट्रो बस पास एक्यूआई गड्ढा गड्ढे शिकायत
- kya hai hain ho kaisi kaisa kaise abhi aaj kal subah shaam raat mujhe mere meri papa mummy bahar hawa traffic aqi pradushan batao jana paas ghar air""".split())
-_HINGLISH = re.compile(r"\b(hai|hain|kaisi|kaise|kaisa|hawa|pradushan|rasta|raasta|jana|jaana|jaun|jaaye|kitna|batao)\b", re.IGNORECASE)
+ kya hai hain ho kaisi kaisa kaise abhi aaj kal subah shaam raat mujhe mere meri papa mummy bahar hawa traffic aqi pradushan batao jana paas ghar air kaun kahan kahaan kitna kitni aas nazdeek najdik hospital bataiye theek thik dadi dada nana nani baccha bacche bachche""".split())
+_HINGLISH = re.compile(r"\b(hai|hain|kya|kaisi|kaise|kaisa|kaun|kahan|kahaan|kitna|kitni|hawa|pradushan|rasta|raasta|jana|jaana|jaun|jaaye|jaye|batao|bataiye|mujhe|nahi|nahin|aaj|subah|shaam|bahar|theek|thik|chahiye|sakt[aei]|paas)\b", re.IGNORECASE)
+
+
+def is_hinglish(text: str) -> bool:
+    """Hindi typed in English letters. It is answered in Hindi."""
+    return not is_devanagari(text) and bool(_HINGLISH.search(text))
 
 
 # Python's \b does not know Hindi vowel signs, so "दमा" would never end and "निकल" would contain "कल".
@@ -88,6 +93,8 @@ def plain_english(question: str) -> str:
     meanings = [english for english, pattern in _MEANINGS if _search(pattern, text)]
     if not is_devanagari(question):
         meanings += [word for word in ("air", "aqi", "traffic", "asthma", "metro", "safe") if re.search(rf"\b{word}\b", text) and word not in meanings]
+    if {"asthma", "breathing", "heart", "elderly", "children", "pregnant"} & set(meanings) and _search(r"सकत|\bsakt", text):
+        meanings.append("can")      # "can she go to the park?"
     if "go out" in meanings and "safe" not in meanings:
         meanings.append("safe")
     when = " ".join(english for english, pattern in _TIMES if _search(pattern, text))
@@ -97,13 +104,16 @@ def plain_english(question: str) -> str:
     if trip and not {"report", "asthma", "safe"} & set(meanings):
         end = []
         for word in trip.group(2).split():
-            if word in _JOIN or word in _NOT_A_PLACE or re.match(r"(जा|पहुंच|पहुँच|रास्त|मार्ग|दूर|कितन|जल्दी|ja|pahu|ras|raas|kitn)", word):
+            if word in _JOIN or word in _NOT_A_PLACE or re.match(r"(जा|पहुंच|पहुँच|रास्त|मार्ग|दूर|कितन|जल्दी|बाइक|मेट्रो|ऑटो|कार$|टैक्सी|ja|pahu|ras|raas|kitn|metro$|bike$|auto$)", word):
                 break
             end.append(word)
         start = trip.group(1).split()
         while start and start[0] in _NOT_A_PLACE:
             start.pop(0)
         if start and end:
+            ways = [way for way in ("metro", "bike", "auto", "car", "bus") if way in meanings]
+            if len(ways) > 1:
+                return f"{' or '.join(ways)} from {_place_name(start)} to {_place_name(end)}"
             how = " on foot" if "on foot" in meanings else " cycle" if "cycle" in meanings else ""
             return f"{'metro ' if 'metro' in meanings else ''}from {_place_name(start)} to {_place_name(end)}{how}"
     place = _place_before_joiner(text)
@@ -119,11 +129,43 @@ def plain_english(question: str) -> str:
     return " ".join([*meanings, when, f"near {place}" if place else ""]).strip()
 
 
+# --- Trips and follow-up questions said in other ways -------------------------------------------------
+
+def read_trip(text: str) -> str:
+    """"I'm at Alambagh, how do I get to Gomti Nagar?" and "the way to Alambagh from Gomti Nagar" -> "from … to …"."""
+    if re.search(r"\bfrom\s+\S.*\bto\s+\S", text, re.IGNORECASE):
+        return text
+    place = r"([A-Za-z][\w .'-]{2,40}?)"
+    turned = re.search(rf"\b(?:reach|visit|(?:get|go|going|route|way|directions?|travel)\s+to|how far is)\s+(?:(?:reach|get to|go to)\s+)?(?:the\s+)?{place}\s+from\s+(?!here\b|my location\b){place}[?.!]*$", text, re.IGNORECASE)
+    if turned:
+        return f"from {turned.group(2)} to {turned.group(1)}"
+    at = re.search(rf"\b(?:i.?m|i am|we.?re|we are)\s+(?:now |currently )?(?:at|in|near)\s+(?:the )?{place}(?=\s*[,.?!]|\s+(?:and|how|i|we|now|right)\b|$)", text, re.IGNORECASE)
+    if not at or not re.search(r"\bhow\b.*\b(get|reach|go|travel)\b|\b(route|way|directions?)\b|\b(need|want|have) to (go|get|reach|be)\b", text, re.IGNORECASE):
+        return text
+    rest = text[:at.start()] + " | " + text[at.end():]
+    there = re.search(rf"\b(?:reach|(?:get|go|going|route|way|directions?|travel|be) (?:to|at|in))\s+(?!there\b)(?:the )?{place}\s*(?:[,.?!|]|$)", rest, re.IGNORECASE) or re.search(r"\b(?:in|at|to)\s+(?:the )?((?:[A-Z][\w'-]*\s?){1,4})", rest)
+    return f"from {at.group(1).strip()} to {there.group(1).strip()}" if there else text
+
+
+def same_as_before(text: str, recent: list[str] | None) -> str | None:
+    """"And what about tomorrow morning?" -> the last question about the air, asked for that time."""
+    left = re.sub(r"\b(and|also|then|so|ok|okay|what|how|about|is|it|the|for|in|on|aur)\b|\W", " ", without_times(text), flags=re.IGNORECASE).strip()
+    times = " ".join(match.group(0).strip() for match in _TIME_WORDS.finditer(text))
+    if left or not times:
+        return None
+    for earlier in reversed(recent or []):
+        before = plain_english(earlier)
+        if outdoor_question(before, timed=True) or re.search(r"\b(aqi|air|pollut\w*|pm\s*2\.?5)\b", before, re.IGNORECASE):
+            return f"{without_times(before).rstrip('?.! ')} {times}"
+    return None
+
+
 # --- Times --------------------------------------------------------------------------------------
 
 _PARTS = {"morning": (6, 10), "afternoon": (12, 16), "evening": (17, 20), "night": (20, 23)}
 _TIME_WORDS = re.compile(
     r"\b(?:on |in |by |at )?(?:the )?(?:(?:the )?day after tomorrow|tomorrow|tonight|today|this)?\s*(?:early |late )?(?:in the |at )?(?:morning|afternoon|evening|night)\b"
+    r"|\b(?:on |this |next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day\b(?:\s+(?:morning|afternoon|evening|night))?|\b(?:this |on the )?weekend\b"
     r"|\b(?:the )?day after tomorrow\b|\b(?:tomorrow|tonight|today|right now)\b|\b(?:at |around |by )?\d{1,2}(?::\d\d)?\s*(?:am|pm|o'?clock)\b", re.IGNORECASE)
 
 
@@ -136,13 +178,18 @@ def asked_time(text: str, now: datetime) -> dict | None:
     low = text.lower()
     day = 2 if "day after tomorrow" in low else 1 if "tomorrow" in low else 0
     part = "night" if "tonight" in low else next((name for name in _PARTS if re.search(rf"\b{name}\b", low)), None)
+    named = re.search(r"\b(mon|tues|wednes|thurs|fri|satur|sun)day\b", low)
+    if day == 0 and (named or "weekend" in low):
+        weekday = ("mon", "tues", "wednes", "thurs", "fri", "satur", "sun").index(named.group(1)) if named else 5
+        day = 0 if not named and now.weekday() == 6 else (weekday - now.weekday()) % 7
+        day += 7 if day < 7 and re.search(r"\bnext (\w+day|weekend)\b", low) else 0
     clock = re.search(r"\b(\d{1,2})(?::\d\d)?\s*(am|pm)\b", low)
     if clock and 1 <= int(clock.group(1)) <= 12:
         hour = int(clock.group(1)) % 12 + (12 if clock.group(2) == "pm" else 0)
         first, last, part = hour, hour, None
     elif part:
         first, last = _PARTS[part]
-    elif day:
+    elif day or named:
         first, last = 7, 20
     else:
         return None
@@ -156,15 +203,15 @@ def asked_time(text: str, now: datetime) -> dict | None:
 
 WHO = (("asthma", r"\b(asthma\w*|inhaler|wheez\w*)\b"), ("lungs", r"\b(copd|bronchitis|lungs?|breathing)\b"), ("heart", r"\b(heart|cardiac)\b"), ("pregnant", r"\bpregnan\w*\b"),
        ("children", r"\b(child|children|kids?|baby|babies|toddler|infant)\b"), ("elderly", r"\b(elderly|old(er)? (people|person|man|woman)|senior|grand(father|mother|parents?|pa|ma))\b"))
-_OUTDOORS = r"(go(ing)?|step(ping)?|be(ing)?|stay(ing)?|play(ing)?|walk(ing)?|run(ning)?|jog(ging)?|exercis(e|ing)|cycl(e|ing))\b[^?.]{0,25}\b(outside|outdoors?|out)|\b(morning|evening) walk|\bfor an? (run|walk|jog|ride)\b|\b(jog|jogging|exercise|outdoors?)\b"
+_OUTDOORS = r"\b(picnic|kite|cricket|football|badminton|sports?|playground|park)\b|\bopen\b.{0,12}\bwindows?\b|\bclothes\b.{0,15}\b(outside|out)\b|(go(ing)?|step(ping)?|be(ing)?|stay(ing)?|play(ing)?|walk(ing)?|run(ning)?|jog(ging)?|exercis(e|ing)|cycl(e|ing))\b[^?.]{0,25}\b(outside|outdoors?|out)|\b(morning|evening) walk|\bfor an? (run|walk|jog|ride)\b|\b(jog|jogging|exercise|outdoors?)\b"
 
 
-def outdoor_question(text: str) -> dict | None:
+def outdoor_question(text: str, timed: bool = False) -> dict | None:
     """Someone asking whether the air is all right to go out in, for themselves or for a person at risk."""
     who = next((name for name, pattern in WHO if re.search(pattern, text, re.IGNORECASE)), None)
     asks = re.search(r"\b(safe|okay|ok|good|fine|can|should|shall|bad|harmful|risky)\b", text, re.IGNORECASE)
     outside = re.search(_OUTDOORS, text, re.IGNORECASE)
-    if (who and (asks or outside)) or (asks and outside):
+    if (who and (asks or outside)) or (outside and (asks or timed)):
         return {"who": who}
     return None
 
@@ -261,7 +308,7 @@ TEXT = {
         "coming": "\nIf you meant {when} ({date}), just a few hours away: AQI about {aqi} ({band}), mostly from {main}.",
         "choice_air": "Air in {place} now: AQI {aqi} ({band}).", "choice_at_risk": "**For {who}, {best} is the better choice.** {why}", "choice_dirty": "**Take {best} today.** {why}", "choice_fine": "**The air is fine for any of these today.** Pick by time and cost.",
         "choice_only_ok": "**{best} is a sensible choice for {who}.** {why}", "choice_open_ok": "**The air is fine for {who} on {best} today.** I can only judge the air, not whether riding is safe.", "choice_only_bad": "**{best} is not a good idea for {who} in this air.** A closed vehicle keeps you out of the road fumes.",
-        "choice_other": "With {others} you are in the exhaust for the whole trip.", "choice_mask": "Wear an N95 mask for the part outdoors.", "choice_earlier": "You mentioned {who} earlier, so I kept that in mind.", "choice_road": "By road it is {km} km, about {time} without traffic.", "choice_metro": "For stations and time, ask “metro from Charbagh to Hazratganj”.", "no_metro": "{place} has no metro.", "worse_then": "\nThe air at that time looks worse than the day’s average, so I have been careful here.", "cleanest": "\nCleanest hour: {hour}.",
+        "choice_other": "With {others} you are in the exhaust for the whole trip.", "choice_mask": "Wear an N95 mask for the part outdoors.", "choice_earlier": "You mentioned {who} earlier, so I kept that in mind.", "choice_road": "By road it is {km} km, about {time} without traffic.", "choice_metro": "For stations and time, ask “metro from Charbagh to Hazratganj”.", "no_metro": "{place} has no metro.", "worse_then": "\nThe air at that time looks worse than the day’s average, so I have been careful here.", "best_time": "**Best time {when}: around {hour}.** The air should be at its cleanest then.\n\n", "too_far": "I have the air forecast for today and the next two days only. Ask me again closer to the day.", "cleanest": "\nCleanest hour: {hour}.",
         "health_note": "\nThis is about the air only. Follow the doctor's advice, keep any prescribed inhaler or medicine close, and call 112 if breathing becomes hard.", "general_note": "\nThis is about the air only.",
         "now": "right now", "mins": "{m} min", "hours": "{h} h {m} min",
     },
@@ -289,7 +336,7 @@ TEXT = {
         "coming": "\nअगर आपका मतलब {when} ({date}) से है, जो कुछ ही घंटे दूर है: AQI लगभग {aqi} ({band}), सबसे बड़ा कारण {main}।",
         "choice_air": "{place} की हवा अभी: AQI {aqi} ({band})।", "choice_at_risk": "**{who} के लिए {best} बेहतर है।** {why}", "choice_dirty": "**आज {best} बेहतर है।** {why}", "choice_fine": "**आज की हवा में ये सभी ठीक हैं।** समय और ख़र्च देखकर चुनें।",
         "choice_only_ok": "**{who} के लिए {best} ठीक है।** {why}", "choice_open_ok": "**आज की हवा {who} के लिए {best} पर ठीक है।** मैं सिर्फ़ हवा के बारे में बता सकता हूँ, चलाना सुरक्षित है या नहीं, यह नहीं।", "choice_only_bad": "**इस हवा में {who} के लिए {best} ठीक नहीं है।** बंद गाड़ी में सड़क का धुआँ कम लगता है।",
-        "choice_other": "{others} पर पूरे रास्ते धुआँ लगता है।", "choice_mask": "बाहर के हिस्से में N95 मास्क पहनें।", "choice_earlier": "आपने पहले {who} की बात बताई थी, इसलिए ध्यान में रखी।", "choice_road": "सड़क से {km} किमी, बिना ट्रैफ़िक लगभग {time}।", "choice_metro": "स्टेशन और समय के लिए पूछें: “चारबाग से हज़रतगंज मेट्रो”।", "no_metro": "{place} में मेट्रो नहीं है।", "worse_then": "\nउस समय की हवा दिन के औसत से ख़राब दिख रही है, इसलिए सलाह थोड़ी सावधानी वाली है।", "cleanest": "\nसबसे साफ़ समय: {hour}।",
+        "choice_other": "{others} पर पूरे रास्ते धुआँ लगता है।", "choice_mask": "बाहर के हिस्से में N95 मास्क पहनें।", "choice_earlier": "आपने पहले {who} की बात बताई थी, इसलिए ध्यान में रखी।", "choice_road": "सड़क से {km} किमी, बिना ट्रैफ़िक लगभग {time}।", "choice_metro": "स्टेशन और समय के लिए पूछें: “चारबाग से हज़रतगंज मेट्रो”।", "no_metro": "{place} में मेट्रो नहीं है।", "worse_then": "\nउस समय की हवा दिन के औसत से ख़राब दिख रही है, इसलिए सलाह थोड़ी सावधानी वाली है।", "best_time": "**{when} सबसे अच्छा समय: {hour} के आसपास।** तब हवा सबसे साफ़ रहने का अनुमान है।\n\n", "too_far": "मेरे पास आज और अगले दो दिन की हवा का ही अनुमान है। उस दिन के क़रीब फिर पूछें।", "cleanest": "\nसबसे साफ़ समय: {hour}।",
         "health_note": "\nयह सिर्फ़ हवा के बारे में है। डॉक्टर की सलाह मानें, दिया गया इन्हेलर या दवा पास रखें, और साँस लेने में ज़्यादा तकलीफ़ हो तो 112 पर फ़ोन करें।", "general_note": "\nयह सिर्फ़ हवा के बारे में है।",
         "now": "अभी", "mins": "{m} मिनट", "hours": "{h} घंटे {m} मिनट",
     },
@@ -309,6 +356,8 @@ def advice(lang: str, category: str, english: str | None) -> str:
 
 
 def hour_label(lang: str, hour: int) -> str:
+    if lang == "hi":
+        return f"{'रात' if hour < 4 or hour >= 20 else 'सुबह' if hour < 12 else 'दोपहर' if hour < 16 else 'शाम'} {hour % 12 or 12} बजे"
     return f"{hour % 12 or 12} {'am' if hour < 12 else 'pm'}"
 
 

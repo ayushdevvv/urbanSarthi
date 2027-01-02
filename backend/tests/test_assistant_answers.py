@@ -54,7 +54,7 @@ def air(monkeypatch):
     monkeypatch.setattr(agent_engine.httpx, "get", lambda *a, **k: Reply())
     monkeypatch.setattr(citizen_agent, "find_place", lambda text, near: agent_engine.KNOWN_LANDMARKS.get(text.lower().strip(" ?."), None) or ((*agent_engine.CITY_CENTRES[text.lower()], text.title()) if text.lower() in agent_engine.CITY_CENTRES else None))
     monkeypatch.setattr(agent_engine, "find_place", citizen_agent.find_place)
-    monkeypatch.setattr(citizen_agent, "call_llm_synthesis", lambda *a: None)
+    monkeypatch.setattr(citizen_agent, "understand", lambda *a: None)
 
 
 @pytest.mark.parametrize("question", [
@@ -67,8 +67,9 @@ def test_health_questions_get_the_forecast_and_advice(air, question):
     answer = citizen_agent.run_citizen_agent(question, **LUCKNOW)
     assert answer["tools_called"] == ["get_air_outlook"]
     assert "AQI" in answer["response"] and "112" in answer["response"]
-    assert ("asthma" if question.isascii() else "दमा") in answer["response"]
-    assert ("tomorrow morning" if question.isascii() else "कल सुबह") in answer["response"]
+    english = question.isascii() and not question.startswith("papa ko")      # Hindi typed in English letters is answered in Hindi
+    assert ("asthma" if english else "दमा") in answer["response"]
+    assert ("tomorrow morning" if english else "कल सुबह") in answer["response"]
 
 
 @pytest.mark.parametrize("question, expected", [
@@ -78,7 +79,7 @@ def test_health_questions_get_the_forecast_and_advice(air, question):
 def test_air_in_both_languages(air, question, expected):
     answer = citizen_agent.run_citizen_agent(question, **LUCKNOW)
     assert answer["tools_called"] == expected
-    assert ("हवा" in answer["response"] or "AQI लगभग" in answer["response"]) == (not question.isascii())
+    assert ("हवा" in answer["response"] or "AQI लगभग" in answer["response"]) == (not question.isascii() or " ki hawa " in question)
 
 
 def test_hindi_site_gets_hindi_answers_to_english_suggestions(air):

@@ -47,7 +47,8 @@ export async function request(path, options = {}) {
   const headers = new Headers({ ...accessHeaders(), ...(options.headers || {}) });
   const method = String(options.method || 'GET').toUpperCase();
   const privatePath = /^\/(?:access(?:\/|\?|$)|auth(?:\/|\?|$)|trips(?:\/|\?|$)|users(?:\/|\?|$)|profile(?:\/|\?|$)|analytics\/my-mobility(?:\/|\?|$)|agent(?:\/|\?|$)|routing\/(?:geocode|reverse-geocode|suggest)(?:\/|\?|$))/i.test(path);
-  const cacheEligible = (method === 'GET' && !privatePath) || (options.cacheResponse === true && typeof options.body === 'string');
+  // cacheResponse: false is for live feeds, where an old saved answer would be shown as if it were new.
+  const cacheEligible = options.cacheResponse !== false && ((method === 'GET' && !privatePath) || (options.cacheResponse === true && typeof options.body === 'string'));
   const cacheKey = method === 'GET' ? path : requestCacheKey(path, options.body);
   // A new live request clears any stale page-level warning while it is in flight.
   publishStatus({ type: 'pending', path: cacheKey });

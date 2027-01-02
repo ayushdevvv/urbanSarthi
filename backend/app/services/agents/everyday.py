@@ -26,6 +26,8 @@ EMERGENCY = {
 
 # (what the question looks like, English answer, Hindi answer). First match wins.
 CITIZEN = (
+    (r"\b(urban ?sa+rthi|this (app|site|website|project)|you)\b.*\b(made|built|created|developed)\b|\b(who|team)\b.*\b(made|built|created|developed|behind)\b|\bwhat (is|does)\b.{0,12}\b(urban ?sa+rthi|this (app|site|website))\b", "**UrbanSaarthi** is a student project by Team Navkalp, AKTU Lucknow. It plans road routes, shows live road speeds and air quality, plans Lucknow and Delhi metro trips, and takes reports of road problems.", "**अर्बनसारथी** AKTU लखनऊ की टीम नवकल्प का छात्र प्रोजेक्ट है। यह सड़क के रास्ते, सड़कों की मौजूदा रफ़्तार, हवा की गुणवत्ता और लखनऊ व दिल्ली मेट्रो की यात्रा बताता है, और सड़क की समस्याओं की शिकायत लेता है।"),
+    (r"^\W*(ok|okay|fine|cool|nice|good|got it|alright|theek hai|accha)\W*$", "Okay. Ask me any time.", "ठीक है। जब चाहें पूछें।"),
     (r"^\W*(thanks?|thank you|ok thanks|great|dhanyavad|shukriya)\b", "You’re welcome. Ask me any time.", "आपका स्वागत है। जब चाहें पूछें।"),
     (r"\b(weather|rain\w*|fog|temperature|storm|umbrella|humid\w*|sunny)\b", "I don’t have the weather or rain. I can tell you about the air, for example “how is the air tomorrow morning?”", "मेरे पास मौसम या बारिश की जानकारी नहीं है। हवा के बारे में बता सकता हूँ, जैसे “कल सुबह हवा कैसी रहेगी?”"),
     (r"\b(what (is|are)|meaning of|define|explain)\b.{0,12}\bpm\s*2\.?5\b", "**PM2.5** is very fine dust, smaller than 2.5 micrometres. It comes mostly from smoke, vehicle exhaust and burning. It matters because it gets deep into the lungs.", "**PM2.5** बहुत महीन धूल है, 2.5 माइक्रोमीटर से भी छोटी। यह ज़्यादातर धुएँ, गाड़ियों और चीज़ें जलाने से आती है। यह फेफड़ों में गहराई तक पहुँच जाती है।"),

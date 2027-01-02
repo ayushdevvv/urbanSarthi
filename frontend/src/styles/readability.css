@@ -35,3 +35,10 @@
   .us-aqi-scale span:before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--band)}
   .us-aqi-scale span b{overflow-wrap:normal;white-space:nowrap}
 }
+
+/* Sensor Network: every reading at the top, in small tiles. */
+.us-reading-group{margin:16px 0 8px;font-size:15px;font-weight:700}
+.us-kpis.us-readings{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.us-kpis.us-readings>.panel{padding:12px 14px;min-width:0}
+.us-kpis.us-readings b{font-size:20px;overflow-wrap:anywhere}
+@media(max-width:600px){.us-kpis.us-readings{grid-template-columns:repeat(2,minmax(0,1fr))}}
